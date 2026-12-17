@@ -1,0 +1,5 @@
+# TODO pin dependency versions before freezing/releasing (e.g., exact == versions)
+# Core test and configuration dependencies for the initial scaffold.
+# Add retrieval, UI, SQLite/GitHub, LLM client, and fine-tuning packages as modules are implemented.
+pytest
+python-dotenv
