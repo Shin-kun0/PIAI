@@ -8,7 +8,20 @@ TODO: Document prerequisites (Python 3.11, PowerShell), virtual environment crea
 
 ## Run
 
-TODO: Document how to launch the UI (`app/`) and invoke the prompt improvement pipeline (`src/rag/`).
+TODO: Document how to invoke the full prompt improvement pipeline (`src/rag/`).
+
+### Run the UI
+
+1. Install dependencies in your virtual environment:
+   ```powershell
+   pip install -r requirements.txt
+   ```
+2. Make sure Ollama is running (`ollama serve`) with `qwen3.5:4b` (base) and `piai-tuned` (tuned) available (`ollama list`).
+3. Optional: copy `.env.example` to `.env` to override `LLM_BASE_URL` (defaults to `http://localhost:11434/v1`), `LLM_API_KEY`, or `LLM_MODEL`.
+4. Launch the Streamlit chat UI:
+   ```powershell
+   streamlit run app/main.py
+   ```
 
 ## Rebuild DB and index
 
