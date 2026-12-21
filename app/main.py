@@ -32,7 +32,8 @@ from app.history_store import (
     load_chats,
     save_chat,
 )
-from app.theme import inject_theme_css
+from app.theme import apply_theme, normalize_theme_mode
+from app.ui_prefs import load_theme_pref, save_theme_pref
 
 MAX_RECENT_CHATS = 15
 
@@ -149,6 +150,14 @@ def _init_session_state() -> None:
         st.session_state.sidebar_model = next(iter(MODEL_OPTIONS.keys()))
     if "sidebar_repo_url" not in st.session_state:
         st.session_state.sidebar_repo_url = ""
+    if "ui_theme_mode" not in st.session_state:
+        try:
+            saved_theme = load_theme_pref()
+        except Exception:
+            saved_theme = "dark"
+        st.session_state.ui_theme_mode = normalize_theme_mode(saved_theme)
+    if "ui_theme_toggle" not in st.session_state:
+        st.session_state.ui_theme_toggle = st.session_state.ui_theme_mode
 
 
 def _reset_chat() -> None:
@@ -174,6 +183,16 @@ def _queue_regenerate(msg_idx: int) -> None:
     """Stage regeneration for the specified assistant message index."""
     st.session_state.pending_regenerate_idx = msg_idx
     st.session_state.is_generating = True
+
+
+def _on_theme_change() -> None:
+    """Persist Light/Dark selection and update active theme without side effects."""
+    selected = normalize_theme_mode(st.session_state.get("ui_theme_toggle"))
+    st.session_state.ui_theme_mode = selected
+    try:
+        save_theme_pref(selected)
+    except Exception:
+        pass
 
 
 def _load_saved_chat(chat_id: str) -> None:
@@ -358,6 +377,23 @@ def _render_sidebar() -> tuple[str, str, str, list[object]]:
         if uploads:
             st.caption(
                 f"{len(uploads)} file(s) attached (placeholder — not processed yet)."
+            )
+
+        with st.container(key="pi_sidebar_theme_footer"):
+            st.segmented_control(
+                "Theme",
+                options=["dark", "light"],
+                format_func=lambda mode: (
+                    ":material/dark_mode: Dark"
+                    if mode == "dark"
+                    else ":material/light_mode: Light"
+                ),
+                selection_mode="single",
+                required=True,
+                key="ui_theme_toggle",
+                label_visibility="collapsed",
+                width="stretch",
+                on_change=_on_theme_change,
             )
 
     return lang, model, repo_url.strip(), list(uploads or [])
@@ -681,8 +717,8 @@ def main() -> None:
         layout="centered",
         initial_sidebar_state="expanded",
     )
-    inject_theme_css()
     _init_session_state()
+    apply_theme(st.session_state.ui_theme_mode)
 
     lang, model, repo_url, uploads = _render_sidebar()
 
