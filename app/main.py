@@ -564,6 +564,7 @@ def _render_welcome(lang: str, model: str) -> None:
                         f"**{card['title']}**\n\n{card['description']}",
                         key=f"example_card_{idx}",
                         width="stretch",
+                        wrap=True,
                         on_click=_queue_example_prompt,
                         args=(card["prompt"],),
                     )
