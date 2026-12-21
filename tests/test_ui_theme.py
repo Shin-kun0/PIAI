@@ -1,4 +1,4 @@
-"""Tests for the warm-dark coral theme system and welcome-screen UI interactions."""
+"""Tests for the cool-dark lavender theme system and welcome-screen UI interactions."""
 
 from __future__ import annotations
 
@@ -50,8 +50,13 @@ def _contrast_ratio(fg: str, bg: str) -> float:
 
 
 def test_palette_values_are_valid_hex_colors() -> None:
-    """Every color constant in app.theme.PALETTE is a valid 6-digit hex string."""
+    """Every color constant in app.theme.PALETTE is a valid 6-digit lavender-theme hex string."""
     assert PALETTE
+    assert BACKGROUND == "#151420"
+    assert SIDEBAR == "#1B1A28"
+    assert SURFACE == "#232234"
+    assert ACCENT == "#B9A7F7"
+    assert TEXT == "#F1EFF8"
     for name, value in PALETTE.items():
         assert isinstance(value, str), f"{name} must be a string"
         assert _HEX_COLOR_RE.match(value), f"{name} ({value!r}) is not a valid #RRGGBB hex color"

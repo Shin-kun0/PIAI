@@ -1,4 +1,4 @@
-"""Light and warm-dark coral theme system for the Prompt Improver Streamlit UI.
+"""Light and cool-dark lavender theme system for the Prompt Improver Streamlit UI.
 
 Contains palette constants and CSS injection only (no business logic).
 """
@@ -8,18 +8,19 @@ from __future__ import annotations
 import streamlit as st
 
 # Backward-compatible dark palette constants (consumed by tests/test_ui_theme.py)
-BACKGROUND = "#171614"
-SIDEBAR = "#1E1C1A"
-SURFACE = "#25221F"
-SURFACE_HOVER = "#2E2A27"
-BORDER = "#3A3633"
-BORDER_STRONG = "#4A4541"
-TEXT = "#F2EEE8"
-MUTED_TEXT = "#A8A29A"
-ACCENT = "#E8704F"
-ACCENT_HOVER = "#F08467"
-ACCENT_PRESSED = "#CF5D3E"
-TEXT_ON_ACCENT = "#1A0F0B"
+BACKGROUND = "#151420"
+SIDEBAR = "#1B1A28"
+SURFACE = "#232234"
+SURFACE_HOVER = "#2D2B42"
+BORDER = "#3A3852"
+BORDER_STRONG = "#4C4968"
+TEXT = "#F1EFF8"
+MUTED_TEXT = "#A9A6BF"
+ACCENT = "#B9A7F7"
+ACCENT_HOVER = "#CABBFA"
+ACCENT_PRESSED = "#A28FEA"
+ACCENT_SOFT = "#2E2750"
+TEXT_ON_ACCENT = "#1A1230"
 SUCCESS = "#6FBF8B"
 WARNING = "#E3B35A"
 ERROR = "#E5666A"
@@ -36,6 +37,7 @@ PALETTE: dict[str, str] = {
     "accent": ACCENT,
     "accent_hover": ACCENT_HOVER,
     "accent_pressed": ACCENT_PRESSED,
+    "accent_soft": ACCENT_SOFT,
     "text_on_accent": TEXT_ON_ACCENT,
     "success": SUCCESS,
     "warning": WARNING,
@@ -54,6 +56,7 @@ DARK_PALETTE: dict[str, str] = {
     "accent": ACCENT,
     "accent_hover": ACCENT_HOVER,
     "accent_pressed": ACCENT_PRESSED,
+    "accent_soft": ACCENT_SOFT,
     "on_accent": TEXT_ON_ACCENT,
     "success": SUCCESS,
     "warning": WARNING,
@@ -61,17 +64,18 @@ DARK_PALETTE: dict[str, str] = {
 }
 
 LIGHT_PALETTE: dict[str, str] = {
-    "bg": "#FAF7F2",
-    "sidebar": "#F1ECE4",
+    "bg": "#F8F6FD",
+    "sidebar": "#EFEBF9",
     "surface": "#FFFFFF",
-    "surface_hover": "#F5EFE6",
-    "border": "#E0D8CC",
-    "border_strong": "#C8BEB0",
-    "text": "#1F1B17",
-    "muted": "#5F5850",
-    "accent": "#BF4524",
-    "accent_hover": "#A93C1E",
-    "accent_pressed": "#923319",
+    "surface_hover": "#F3EFFC",
+    "border": "#DDD6F0",
+    "border_strong": "#BDB3DD",
+    "text": "#1E1B2E",
+    "muted": "#5B5675",
+    "accent": "#6B4FD8",
+    "accent_hover": "#5B3FC4",
+    "accent_pressed": "#4C33A8",
+    "accent_soft": "#E8E1FA",
     "on_accent": "#FFFFFF",
     "success": "#2F7D4F",
     "warning": "#8A5A00",
@@ -81,6 +85,11 @@ LIGHT_PALETTE: dict[str, str] = {
 THEMES: dict[str, dict[str, str]] = {
     "dark": DARK_PALETTE,
     "light": LIGHT_PALETTE,
+}
+
+_POPOVER_SHADOWS: dict[str, str] = {
+    "dark": "0 8px 24px rgba(0, 0, 0, 0.25)",
+    "light": "0 8px 24px rgba(30, 27, 46, 0.12)",
 }
 
 
@@ -95,6 +104,7 @@ def apply_theme(mode: str = "dark") -> str:
     """Inject CSS variables and component styles for 'dark' or 'light' mode."""
     resolved = normalize_theme_mode(mode)
     p = THEMES[resolved]
+    popover_shadow = _POPOVER_SHADOWS[resolved]
 
     css = f"""
         <style>
@@ -111,10 +121,12 @@ def apply_theme(mode: str = "dark") -> str:
             --accent: {p["accent"]};
             --accent-hover: {p["accent_hover"]};
             --accent-pressed: {p["accent_pressed"]};
+            --accent-soft: {p["accent_soft"]};
             --on-accent: {p["on_accent"]};
             --success: {p["success"]};
             --warning: {p["warning"]};
             --error: {p["error"]};
+            --popover-shadow: {popover_shadow};
             --radius-card: 12px;
             --radius-input: 10px;
             --transition: 150ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -159,7 +171,7 @@ def apply_theme(mode: str = "dark") -> str:
             color: var(--text) !important;
             border: 1px solid var(--border) !important;
             border-radius: var(--radius-input) !important;
-            box-shadow: none !important;
+            box-shadow: var(--popover-shadow) !important;
         }}
         [data-testid="stMainMenuList"] button,
         [data-testid="stMainMenuItemLabel"] {{
@@ -250,6 +262,7 @@ def apply_theme(mode: str = "dark") -> str:
         }}
         .pi-sidebar-brand span {{
             color: var(--accent);
+            fill: currentColor;
         }}
         .pi-sidebar-tagline {{
             font-size: 0.82rem;
@@ -269,21 +282,22 @@ def apply_theme(mode: str = "dark") -> str:
             margin-top: 1rem;
         }}
 
-        /* Accessible keyboard focus rings (excluding inner chat textarea & selectbox input) */
-        button:focus-visible,
-        input:not([role="combobox"]):focus-visible,
-        textarea:not([data-testid="stChatInputTextArea"]):focus-visible,
+        /* Accessible keyboard focus rings (excluding inner inputs/buttons inside composite controls) */
+        button:not([data-testid="stSelectbox"] button):not([data-testid="stMultiSelect"] button):focus-visible,
+        input:not([role="combobox"]):not([data-testid="stTextInputField"]):focus-visible,
+        textarea:not([data-testid="stChatInputTextArea"]):not([data-testid="stTextArea"] textarea):focus-visible,
         select:focus-visible,
-        [tabindex]:not([data-testid="stCode"]):focus-visible,
+        [tabindex]:not([data-testid="stCode"]):not([role="combobox"]):focus-visible,
         [data-testid="stButtonGroup"] button:focus-visible {{
             outline: 2px solid var(--accent) !important;
             outline-offset: 2px !important;
             box-shadow: none !important;
         }}
 
-        /* Buttons & download buttons */
+        /* Buttons, link buttons & download buttons */
         [data-testid="stButton"] button,
         [data-testid="stDownloadButton"] button,
+        [data-testid="stLinkButton"] a,
         [data-testid="baseButton-secondary"],
         [data-testid="baseButton-primary"],
         [data-testid="stBaseButton-secondary"],
@@ -296,6 +310,7 @@ def apply_theme(mode: str = "dark") -> str:
         }}
         [data-testid="stButton"] button[kind="secondary"],
         [data-testid="stDownloadButton"] button,
+        [data-testid="stLinkButton"] a[kind="secondary"],
         [data-testid="baseButton-secondary"],
         [data-testid="stBaseButton-secondary"] {{
             background-color: var(--surface) !important;
@@ -304,11 +319,13 @@ def apply_theme(mode: str = "dark") -> str:
         }}
         [data-testid="stButton"] button[kind="secondary"] p,
         [data-testid="stDownloadButton"] button p,
+        [data-testid="stLinkButton"] a[kind="secondary"] p,
         [data-testid="stBaseButton-secondary"] p {{
             color: var(--text) !important;
         }}
         [data-testid="stButton"] button[kind="secondary"]:hover:not(:disabled),
         [data-testid="stDownloadButton"] button:hover:not(:disabled),
+        [data-testid="stLinkButton"] a[kind="secondary"]:hover,
         [data-testid="baseButton-secondary"]:hover:not(:disabled),
         [data-testid="stBaseButton-secondary"]:hover:not(:disabled) {{
             background-color: var(--surface-hover) !important;
@@ -317,12 +334,14 @@ def apply_theme(mode: str = "dark") -> str:
         }}
         [data-testid="stButton"] button[kind="secondary"]:active:not(:disabled),
         [data-testid="stDownloadButton"] button:active:not(:disabled),
+        [data-testid="stLinkButton"] a[kind="secondary"]:active,
         [data-testid="baseButton-secondary"]:active:not(:disabled),
         [data-testid="stBaseButton-secondary"]:active:not(:disabled) {{
             background-color: var(--sidebar) !important;
             border-color: var(--accent) !important;
         }}
         [data-testid="stButton"] button[kind="primary"],
+        [data-testid="stLinkButton"] a[kind="primary"],
         [data-testid="baseButton-primary"],
         [data-testid="stBaseButton-primary"] {{
             background-color: var(--accent) !important;
@@ -332,12 +351,14 @@ def apply_theme(mode: str = "dark") -> str:
         }}
         [data-testid="stButton"] button[kind="primary"] p,
         [data-testid="stButton"] button[kind="primary"] span,
+        [data-testid="stLinkButton"] a[kind="primary"] p,
         [data-testid="baseButton-primary"] p,
         [data-testid="stBaseButton-primary"] p,
         [data-testid="stBaseButton-primary"] span {{
             color: var(--on-accent) !important;
         }}
         [data-testid="stButton"] button[kind="primary"]:hover:not(:disabled),
+        [data-testid="stLinkButton"] a[kind="primary"]:hover,
         [data-testid="baseButton-primary"]:hover:not(:disabled),
         [data-testid="stBaseButton-primary"]:hover:not(:disabled) {{
             background-color: var(--accent-hover) !important;
@@ -345,6 +366,7 @@ def apply_theme(mode: str = "dark") -> str:
             color: var(--on-accent) !important;
         }}
         [data-testid="stButton"] button[kind="primary"]:active:not(:disabled),
+        [data-testid="stLinkButton"] a[kind="primary"]:active,
         [data-testid="baseButton-primary"]:active:not(:disabled),
         [data-testid="stBaseButton-primary"]:active:not(:disabled) {{
             background-color: var(--accent-pressed) !important;
@@ -352,59 +374,91 @@ def apply_theme(mode: str = "dark") -> str:
             color: var(--on-accent) !important;
         }}
 
-        /* Selectbox & Multiselect closed control (Streamlit 1.68 React Aria + BaseWeb fallback) */
+        /* Selectbox & Multiselect closed control: SINGLE outer border, clean inner layers, unboxed chevron */
+        [data-testid="stSelectbox"] [role="group"],
         [data-testid="stSelectbox"] div:has(> input[role="combobox"]),
-        [data-testid="stSelectbox"] div:has(> [role="combobox"]),
+        [data-testid="stMultiSelect"] [role="group"],
         [data-testid="stMultiSelect"] div:has(> [data-testid="stMultiSelectTagsContainer"]),
         [data-testid="stSelectbox"] [data-baseweb="select"] > div {{
             background-color: var(--surface) !important;
             color: var(--text) !important;
             border: 1px solid var(--border) !important;
             border-radius: var(--radius-input) !important;
+            outline: none !important;
             box-shadow: none !important;
-            transition: border-color var(--transition), background-color var(--transition);
+            transition: border-color var(--transition), box-shadow var(--transition), background-color var(--transition);
         }}
+        [data-testid="stSelectbox"] [role="group"]:hover,
         [data-testid="stSelectbox"] div:has(> input[role="combobox"]):hover,
-        [data-testid="stSelectbox"] div:has(> [role="combobox"]):hover,
+        [data-testid="stMultiSelect"] [role="group"]:hover,
         [data-testid="stMultiSelect"] div:has(> [data-testid="stMultiSelectTagsContainer"]):hover,
         [data-testid="stSelectbox"] [data-baseweb="select"] > div:hover {{
-            border-color: var(--accent) !important;
+            border-color: var(--border-strong) !important;
         }}
+        [data-testid="stSelectbox"] [role="group"][data-focus-within],
+        [data-testid="stSelectbox"] [role="group"]:focus-within,
+        [data-testid="stSelectbox"] [role="group"]:has([aria-expanded="true"]),
         [data-testid="stSelectbox"] div:has(> input[role="combobox"])[data-focus-within],
         [data-testid="stSelectbox"] div:has(> input[role="combobox"]):focus-within,
-        [data-testid="stSelectbox"] div:has(> [role="combobox"]):focus-within,
-        [data-testid="stMultiSelect"] div:has(> [data-testid="stMultiSelectTagsContainer"]):focus-within {{
+        [data-testid="stMultiSelect"] [role="group"]:focus-within,
+        [data-testid="stMultiSelect"] [role="group"]:has([aria-expanded="true"]) {{
             border-color: var(--accent) !important;
-            outline: 2px solid var(--accent) !important;
-            outline-offset: 2px !important;
+            box-shadow: 0 0 0 1px var(--accent) !important;
+            outline: none !important;
         }}
-        [data-testid="stSelectbox"] input[role="combobox"],
+        /* Zero out borders, outlines, shadows, and fills on all inner select/multiselect layers */
+        [data-testid="stSelectbox"] [role="group"] > div,
+        [data-testid="stSelectbox"] [role="group"] input,
+        [data-testid="stSelectbox"] [role="group"] input:focus,
+        [data-testid="stSelectbox"] [role="group"] input:focus-visible,
         [data-testid="stSelectbox"] [role="combobox"],
-        [data-testid="stSelectbox"] input {{
+        [data-testid="stSelectbox"] [role="combobox"]:focus,
+        [data-testid="stSelectbox"] [role="combobox"]:focus-visible,
+        [data-testid="stSelectbox"] [data-baseweb="select"] > div > div,
+        [data-testid="stMultiSelect"] [role="group"] > div,
+        [data-testid="stMultiSelect"] [role="group"] input,
+        [data-testid="stMultiSelect"] [role="group"] input:focus,
+        [data-testid="stMultiSelect"] [role="group"] input:focus-visible {{
             background-color: transparent !important;
             color: var(--text) !important;
             border: none !important;
             outline: none !important;
             box-shadow: none !important;
         }}
-        [data-testid="stSelectbox"] input::placeholder {{
+        [data-testid="stSelectbox"] input::placeholder,
+        [data-testid="stMultiSelect"] input::placeholder {{
             color: var(--muted) !important;
         }}
-        [data-testid="stSelectbox"] button,
+        /* Chevron button: no box, no divider, transparent background, muted -> accent on hover/open */
+        [data-testid="stSelectbox"] [role="group"] button,
         [data-testid="stSelectbox"] button[aria-label="Open"],
         [data-testid="stSelectbox"] button[aria-label="Clear value"],
-        [data-testid="stMultiSelect"] button {{
+        [data-testid="stMultiSelect"] [role="group"] button {{
             background-color: transparent !important;
-            color: var(--text) !important;
+            color: var(--muted) !important;
             border: none !important;
+            border-left: none !important;
+            outline: none !important;
+            box-shadow: none !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding-right: 0.6rem !important;
+            padding-left: 0.25rem !important;
+        }}
+        [data-testid="stSelectbox"] [role="group"]:hover button[aria-label="Open"],
+        [data-testid="stSelectbox"] [role="group"]:has([aria-expanded="true"]) button[aria-label="Open"],
+        [data-testid="stSelectbox"] button[aria-label="Open"]:hover,
+        [data-testid="stMultiSelect"] [role="group"]:hover button {{
+            color: var(--accent) !important;
         }}
         [data-testid="stSelectbox"] svg,
         [data-testid="stMultiSelect"] svg {{
-            color: var(--text) !important;
+            color: inherit !important;
             fill: currentColor !important;
         }}
 
-        /* Selectbox / Multiselect dropdown popup portal (attached to body) */
+        /* Selectbox / Multiselect dropdown popup portal (opaque, 6px gap, 12px radius, soft shadow) */
         [data-testid="stSelectboxVirtualDropdown"],
         [data-testid="stMultiSelectDropdown"],
         [data-baseweb="popover"],
@@ -412,41 +466,65 @@ def apply_theme(mode: str = "dark") -> str:
             background-color: var(--surface) !important;
             color: var(--text) !important;
             border: 1px solid var(--border) !important;
-            border-radius: var(--radius-input) !important;
-            box-shadow: none !important;
+            border-radius: var(--radius-card) !important;
+            margin-top: 6px !important;
+            box-shadow: var(--popover-shadow) !important;
+            overflow: hidden !important;
+            z-index: 999999 !important;
         }}
         [data-testid="stSelectboxVirtualDropdown"] [role="listbox"],
         [data-testid="stMultiSelectDropdown"] [role="listbox"],
         [role="listbox"] {{
             background-color: var(--surface) !important;
             color: var(--text) !important;
+            padding: 4px 0 !important;
         }}
-        [role="option"],
+        [role="option"] {{
+            background-color: transparent !important;
+            color: var(--text) !important;
+            padding: 10px 12px !important;
+            height: auto !important;
+            min-height: 2.5rem !important;
+            transition: background-color var(--transition);
+        }}
         [role="option"] [data-item-hl],
         [role="option"] span {{
             background-color: transparent !important;
             color: var(--text) !important;
         }}
         [role="option"]:hover,
-        [role="option"][data-hovered="true"] [data-item-hl],
-        [role="option"][data-focused="true"] [data-item-hl],
-        [role="option"]:hover [data-item-hl] {{
+        [role="option"][data-hovered="true"],
+        [role="option"][data-focused="true"] {{
             background-color: var(--surface-hover) !important;
             color: var(--text) !important;
+        }}
+        [role="option"][data-focused="true"] {{
+            outline: 2px solid var(--accent) !important;
+            outline-offset: -2px !important;
+        }}
+        [role="option"]:hover [data-item-hl],
+        [role="option"][data-hovered="true"] [data-item-hl],
+        [role="option"][data-focused="true"] [data-item-hl] {{
+            background-color: transparent !important;
+            color: var(--text) !important;
+        }}
+        [role="option"][aria-selected="true"],
+        [role="option"][data-selected="true"] {{
+            background-color: var(--accent-soft) !important;
+            border-left: 3px solid var(--accent) !important;
+            color: var(--text) !important;
+            font-weight: 600 !important;
         }}
         [role="option"][aria-selected="true"] [data-item-hl],
-        [role="option"][data-selected="true"] [data-item-hl] {{
-            border-left: 3px solid var(--accent) !important;
-            background-color: var(--surface-hover) !important;
-            color: var(--text) !important;
-            font-weight: 600;
-        }}
+        [role="option"][data-selected="true"] [data-item-hl],
         [role="option"][aria-selected="true"] span,
         [role="option"][data-selected="true"] span {{
+            background-color: transparent !important;
             color: var(--text) !important;
+            font-weight: 600 !important;
         }}
 
-        /* Text inputs & text areas */
+        /* Text inputs & text areas: matching single-border treatment */
         [data-testid="stTextInputRootElement"],
         [data-testid="stTextInput"] > div > div,
         [data-testid="stTextArea"] > div > div {{
@@ -454,25 +532,35 @@ def apply_theme(mode: str = "dark") -> str:
             color: var(--text) !important;
             border: 1px solid var(--border) !important;
             border-radius: var(--radius-input) !important;
+            outline: none !important;
             box-shadow: none !important;
-            transition: border-color var(--transition), background-color var(--transition);
+            transition: border-color var(--transition), box-shadow var(--transition), background-color var(--transition);
         }}
         [data-testid="stTextInputRootElement"]:hover,
         [data-testid="stTextInput"] > div > div:hover,
         [data-testid="stTextArea"] > div > div:hover {{
-            border-color: var(--accent) !important;
+            border-color: var(--border-strong) !important;
         }}
         [data-testid="stTextInputRootElement"]:focus-within,
         [data-testid="stTextInput"] > div > div:focus-within,
         [data-testid="stTextArea"] > div > div:focus-within {{
             border-color: var(--accent) !important;
+            box-shadow: 0 0 0 1px var(--accent) !important;
+            outline: none !important;
         }}
         [data-testid="stTextInputField"],
         [data-testid="stTextInput"] input,
-        [data-testid="stTextArea"] textarea {{
+        [data-testid="stTextArea"] textarea,
+        [data-testid="stTextInputField"]:focus,
+        [data-testid="stTextInputField"]:focus-visible,
+        [data-testid="stTextArea"] textarea:focus,
+        [data-testid="stTextArea"] textarea:focus-visible {{
             background-color: transparent !important;
             color: var(--text) !important;
             caret-color: var(--accent) !important;
+            border: none !important;
+            outline: none !important;
+            box-shadow: none !important;
         }}
         [data-testid="stTextInput"] input::placeholder,
         [data-testid="stTextArea"] textarea::placeholder {{
@@ -480,6 +568,10 @@ def apply_theme(mode: str = "dark") -> str:
         }}
         [data-testid="stTextInputClearButton"] {{
             color: var(--muted) !important;
+            background-color: transparent !important;
+        }}
+        [data-testid="stTextInputClearButton"]:hover {{
+            color: var(--accent) !important;
         }}
 
         /* File uploader dropzone & uploaded file chips */
@@ -501,7 +593,8 @@ def apply_theme(mode: str = "dark") -> str:
         }}
         [data-testid="stFileUploaderDropzone"] button:hover {{
             background-color: var(--surface-hover) !important;
-            border-color: var(--border-strong) !important;
+            border-color: var(--accent) !important;
+            color: var(--text) !important;
         }}
         [data-testid="stFileUploaderDropzoneInstructions"],
         [data-testid="stFileUploaderDropzoneInstructions"] span,
@@ -564,7 +657,7 @@ def apply_theme(mode: str = "dark") -> str:
         [data-testid="stRadio"] label[data-testid="stRadioOption"]:hover > div > div:first-child {{
             border-color: var(--accent) !important;
         }}
-        /* Selected radio: coral ring + coral inner dot */
+        /* Selected radio: lavender accent ring + inner dot */
         [data-testid="stRadio"] label[data-testid="stRadioOption"][data-selected="true"] > div > div:first-child {{
             background-color: var(--surface) !important;
             border: 2px solid var(--accent) !important;
@@ -614,7 +707,7 @@ def apply_theme(mode: str = "dark") -> str:
             background-color: var(--on-accent) !important;
         }}
 
-        /* Segmented Control (Streamlit 1.68 stButtonGroup / button[data-variant="segmented_control"]) */
+        /* Segmented Control & Pills (Streamlit 1.68 stButtonGroup) */
         [data-testid="stButtonGroup"] {{
             width: 100%;
             max-width: 100%;
@@ -630,7 +723,8 @@ def apply_theme(mode: str = "dark") -> str:
             gap: 2px;
             box-sizing: border-box;
         }}
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"] {{
+        [data-testid="stButtonGroup"] button[data-variant="segmented_control"],
+        [data-testid="stButtonGroup"] button[data-variant="pills"] {{
             flex: 1 1 0;
             min-width: 0;
             padding: 0.36rem 0.5rem !important;
@@ -645,20 +739,27 @@ def apply_theme(mode: str = "dark") -> str:
         [data-testid="stButtonGroup"] button[data-variant="segmented_control"] p,
         [data-testid="stButtonGroup"] button[data-variant="segmented_control"] span,
         [data-testid="stButtonGroup"] button[data-variant="segmented_control"] [data-testid="stMarkdownContainer"],
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"] [data-testid="stIconMaterial"] {{
+        [data-testid="stButtonGroup"] button[data-variant="segmented_control"] [data-testid="stIconMaterial"],
+        [data-testid="stButtonGroup"] button[data-variant="pills"] p,
+        [data-testid="stButtonGroup"] button[data-variant="pills"] span,
+        [data-testid="stButtonGroup"] button[data-variant="pills"] [data-testid="stMarkdownContainer"],
+        [data-testid="stButtonGroup"] button[data-variant="pills"] [data-testid="stIconMaterial"] {{
             color: var(--text) !important;
             opacity: 1 !important;
             white-space: nowrap !important;
             overflow: visible !important;
             text-overflow: clip !important;
         }}
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"]:not([data-selected="true"]):hover {{
+        [data-testid="stButtonGroup"] button[data-variant="segmented_control"]:not([data-selected="true"]):hover,
+        [data-testid="stButtonGroup"] button[data-variant="pills"]:not([data-selected="true"]):hover {{
             background-color: var(--surface-hover) !important;
             border-color: var(--border) !important;
             color: var(--text) !important;
         }}
         [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"],
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"]:hover {{
+        [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"]:hover,
+        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"],
+        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"]:hover {{
             background-color: var(--accent) !important;
             border-color: var(--accent) !important;
             color: var(--on-accent) !important;
@@ -666,11 +767,37 @@ def apply_theme(mode: str = "dark") -> str:
         [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"] p,
         [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"] span,
         [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"] [data-testid="stMarkdownContainer"],
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"] [data-testid="stIconMaterial"] {{
+        [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"] [data-testid="stIconMaterial"],
+        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] p,
+        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] span,
+        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] [data-testid="stMarkdownContainer"],
+        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] [data-testid="stIconMaterial"] {{
             color: var(--on-accent) !important;
         }}
 
-        /* Progress bars & spinners */
+        /* Sliders, Tabs, Dataframes, Progress bars & Spinners */
+        [data-testid="stSlider"] [role="slider"] {{
+            background-color: var(--accent) !important;
+            border-color: var(--accent) !important;
+        }}
+        [data-testid="stSlider"] [data-testid="stSliderTickBar"],
+        [data-testid="stSlider"] [data-testid="stThumbValue"] {{
+            color: var(--accent) !important;
+        }}
+        [data-testid="stTabs"] [data-baseweb="tab-highlight"] {{
+            background-color: var(--accent) !important;
+        }}
+        [data-testid="stTabs"] button[role="tab"][aria-selected="true"],
+        [data-testid="stTabs"] button[role="tab"][aria-selected="true"] p {{
+            color: var(--accent) !important;
+        }}
+        [data-testid="stDataFrame"],
+        [data-testid="stDataEditor"] {{
+            background-color: var(--surface) !important;
+            color: var(--text) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: var(--radius-input) !important;
+        }}
         [data-testid="stProgress"] > div > div > div > div {{
             background-color: var(--accent) !important;
         }}
@@ -701,7 +828,7 @@ def apply_theme(mode: str = "dark") -> str:
             color: var(--text) !important;
             border: 1px solid var(--border) !important;
             border-radius: var(--radius-input) !important;
-            box-shadow: none !important;
+            box-shadow: var(--popover-shadow) !important;
         }}
 
         /* Bottom chat input: single outer border + focus ring, no inner textarea outline */
@@ -719,13 +846,12 @@ def apply_theme(mode: str = "dark") -> str:
             border-radius: var(--radius-card) !important;
             box-shadow: none !important;
             outline: none !important;
-            transition: border-color var(--transition), outline-color var(--transition);
+            transition: border-color var(--transition), box-shadow var(--transition);
         }}
         [data-testid="stChatInput"] > div:focus-within {{
             border-color: var(--accent) !important;
-            outline: 2px solid var(--accent) !important;
-            outline-offset: 0 !important;
-            box-shadow: none !important;
+            box-shadow: 0 0 0 1px var(--accent) !important;
+            outline: none !important;
         }}
         [data-testid="stChatInput"] textarea,
         [data-testid="stChatInputTextArea"],
@@ -793,6 +919,7 @@ def apply_theme(mode: str = "dark") -> str:
         .pi-welcome-mark {{
             font-size: 2rem;
             color: var(--accent);
+            fill: currentColor;
             margin-bottom: 0.45rem;
             line-height: 1;
         }}
@@ -1010,7 +1137,10 @@ def apply_theme(mode: str = "dark") -> str:
             transition: border-color var(--transition);
         }}
         [data-testid="stExpander"]:hover {{
-            border-color: var(--border-strong) !important;
+            border-color: var(--accent) !important;
+        }}
+        [data-testid="stExpander"] summary:hover p {{
+            color: var(--accent) !important;
         }}
         [data-testid="stExpander"] summary,
         [data-testid="stExpander"] summary p,

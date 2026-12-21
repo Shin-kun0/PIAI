@@ -1,4 +1,4 @@
-"""Static CSS and AppTest verification for light-mode widget fixes and example cards."""
+"""Static CSS and AppTest verification for selectbox fix, lavender palettes, and contrast."""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from app.backend import ImproverResponse
 from app.theme import THEMES, apply_theme
 from app.ui_prefs import save_theme_pref
 
-_APP_PATH = str(Path(__file__).resolve().parent.parent / "app" / "main.py")
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_APP_PATH = str(_REPO_ROOT / "app" / "main.py")
 
 
 def _relative_luminance(hex_color: str) -> float:
@@ -50,7 +51,7 @@ def test_light_css_contains_required_widget_selectors_and_no_hardcoded_hex() -> 
     assert "color-scheme: light;" in css
 
     required_selectors = [
-        '[data-testid="stSelectbox"]',
+        '[data-testid="stSelectbox"] [role="group"]',
         '[data-testid="stSelectboxVirtualDropdown"]',
         '[data-baseweb="popover"]',
         '[role="listbox"]',
@@ -61,13 +62,68 @@ def test_light_css_contains_required_widget_selectors_and_no_hardcoded_hex() -> 
         '[data-testid="stChatInput"] > div:focus-within',
         '[data-testid="stChatInputTextArea"]',
         '[class*="st-key-example_card_"] button',
+        "--accent-soft:",
+        "--border-strong:",
+        "--popover-shadow:",
     ]
     for selector in required_selectors:
-        assert selector in css, f"Missing expected selector: {selector}"
+        assert selector in css, f"Missing expected selector/var: {selector}"
 
-    # No hard-coded hex colors in component rules outside :root
+    # No hard-coded hex or rgba colors in component rules outside :root
     after_root = css.split("}", 1)[1]
     assert not re.search(r"#[0-9A-Fa-f]{3,6}", after_root)
+    assert "rgba(" not in after_root
+
+
+def test_selectbox_single_border_and_opaque_popover_rules() -> None:
+    """Selectbox inner elements disable border/outline/box-shadow and popover uses opaque var(--surface)."""
+    for mode in ("dark", "light"):
+        css = _capture_css(mode)
+
+        outer_match = re.search(
+            r'^\s*\[data-testid="stSelectbox"\] \[role="group"\][^{]*\{([^}]+)\}',
+            css,
+            flags=re.MULTILINE,
+        )
+        assert outer_match is not None
+        outer_block = outer_match.group(1)
+        assert "border: 1px solid var(--border)" in outer_block
+        assert "outline: none" in outer_block
+        assert "box-shadow: none" in outer_block
+
+        inner_match = re.search(
+            r'^\s*\[data-testid="stSelectbox"\] \[role="group"\] > div,[^{]*\{([^}]+)\}',
+            css,
+            flags=re.MULTILINE,
+        )
+        assert inner_match is not None
+        inner_block = inner_match.group(1)
+        assert "background-color: transparent" in inner_block
+        assert "border: none" in inner_block
+        assert "outline: none" in inner_block
+        assert "box-shadow: none" in inner_block
+
+        popover_match = re.search(
+            r'^\s*\[data-testid="stSelectboxVirtualDropdown"\],[^{]*\{([^}]+)\}',
+            css,
+            flags=re.MULTILINE,
+        )
+        assert popover_match is not None
+        popover_block = popover_match.group(1)
+        assert "background-color: var(--surface)" in popover_block
+        assert "margin-top: 6px" in popover_block
+        assert "box-shadow: var(--popover-shadow)" in popover_block
+        assert "overflow: hidden" in popover_block
+
+        selected_match = re.search(
+            r'^\s*\[role="option"\]\[aria-selected="true"\],[^{]*\{([^}]+)\}',
+            css,
+            flags=re.MULTILINE,
+        )
+        assert selected_match is not None
+        selected_block = selected_match.group(1)
+        assert "background-color: var(--accent-soft)" in selected_block
+        assert "border-left: 3px solid var(--accent)" in selected_block
 
 
 def test_chat_input_textarea_disables_outline_and_box_shadow() -> None:
@@ -86,30 +142,70 @@ def test_chat_input_textarea_disables_outline_and_box_shadow() -> None:
     assert "background-color: transparent" in block
 
 
-def test_widget_contrast_ratios_pass_wcag_aa_in_both_themes() -> None:
-    """Control text/background pairs pass >= 4.5:1 WCAG AA in both dark and light palettes."""
+def test_no_coral_or_orange_remains_in_app_or_streamlit_config() -> None:
+    """No leftover coral/orange hexes or color names exist in app/ or .streamlit/."""
+    forbidden = (
+        "#E8704F",
+        "#F08467",
+        "#CF5D3E",
+        "#BF4524",
+        "#A93C1E",
+        "#923319",
+        "#1A0F0B",
+        "#171614",
+        "#1E1C1A",
+        "#25221F",
+        "#2E2A27",
+        "#3A3633",
+        "#4A4541",
+        "#F2EEE8",
+        "#A8A29A",
+        "#D97757",
+        "coral",
+        "orange",
+        "232,112,79",
+        "232, 112, 79",
+    )
+    for folder in (_REPO_ROOT / "app", _REPO_ROOT / ".streamlit"):
+        for path in sorted(folder.rglob("*")):
+            if path.is_file() and path.suffix in (".py", ".toml"):
+                text_lower = path.read_text(encoding="utf-8").lower()
+                for token in forbidden:
+                    assert token.lower() not in text_lower, (
+                        f"Leftover token {token!r} found in {path}"
+                    )
+
+
+def test_lavender_palette_contrast_ratios_pass_wcag_aa_in_both_themes() -> None:
+    """All required WCAG AA text and UI contrast thresholds pass in both palettes."""
+    assert THEMES["dark"]["accent"] == "#B9A7F7"
+    assert THEMES["light"]["accent"] == "#6B4FD8"
+
     for mode, p in THEMES.items():
         text_pairs = [
-            ("selectbox / text input text on surface", p["text"], p["surface"]),
-            ("selectbox / text input placeholder on surface", p["muted"], p["surface"]),
-            ("popover hovered/selected option text on surface_hover", p["text"], p["surface_hover"]),
-            ("radio / sidebar label text on sidebar", p["text"], p["sidebar"]),
-            ("inactive toggle segment text on surface", p["text"], p["surface"]),
-            ("active toggle segment on_accent on accent", p["on_accent"], p["accent"]),
-            ("chat assistant text on sidebar", p["text"], p["sidebar"]),
-            ("chat user text on surface", p["text"], p["surface"]),
-            ("example card title on surface", p["text"], p["surface"]),
-            ("example card description on surface", p["muted"], p["surface"]),
+            ("text / bg", p["text"], p["bg"]),
+            ("text / sidebar", p["text"], p["sidebar"]),
+            ("text / surface", p["text"], p["surface"]),
+            ("text / accent_soft", p["text"], p["accent_soft"]),
+            ("muted / bg", p["muted"], p["bg"]),
+            ("muted / sidebar", p["muted"], p["sidebar"]),
+            ("muted / surface", p["muted"], p["surface"]),
+            ("on_accent / accent", p["on_accent"], p["accent"]),
+            ("on_accent / accent_hover", p["on_accent"], p["accent_hover"]),
+            ("on_accent / accent_pressed", p["on_accent"], p["accent_pressed"]),
+            ("success / bg", p["success"], p["bg"]),
+            ("warning / bg", p["warning"], p["bg"]),
+            ("error / bg", p["error"], p["bg"]),
         ]
         for label, fg, bg in text_pairs:
             ratio = _contrast_ratio(fg, bg)
             assert ratio >= 4.5, f"{mode} {label}: {ratio:.2f}:1 < 4.5:1"
 
-        non_text_pairs = [
-            ("popover selected accent marker on surface_hover", p["accent"], p["surface_hover"]),
-            ("radio selected accent ring on surface", p["accent"], p["surface"]),
+        ui_pairs = [
+            ("accent / bg", p["accent"], p["bg"]),
+            ("accent / surface", p["accent"], p["surface"]),
         ]
-        for label, fg, bg in non_text_pairs:
+        for label, fg, bg in ui_pairs:
             ratio = _contrast_ratio(fg, bg)
             assert ratio >= 3.0, f"{mode} {label}: {ratio:.2f}:1 < 3.0:1"
 
