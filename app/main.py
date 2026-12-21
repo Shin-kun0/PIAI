@@ -1,7 +1,7 @@
 """Claude-inspired minimal Streamlit chat UI for Prompt Improver.
 
-UI-only module: all model/backend logic lives in `app/backend.py` and styling
-lives in `app/theme.py` so this file stays focused on layout and interaction.
+UI-only module: all model/backend logic lives in `app/backend.py`, persistence
+lives in `app/history_store.py`, and styling lives in `app/theme.py`.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 from html import escape
 from pathlib import Path
 import sys
+import uuid
 
 import streamlit as st
 
@@ -23,7 +24,15 @@ from app.backend import (
     ImproverError,
     run_improver,
 )
+from app.history_store import (
+    delete_chat,
+    get_chat,
+    load_chats,
+    save_chat,
+)
 from app.theme import inject_theme_css
+
+MAX_RECENT_CHATS = 15
 
 UI_COPY: dict[str, dict[str, object]] = {
     "en": {
@@ -111,18 +120,150 @@ def _init_session_state() -> None:
         st.session_state.uploader_key = 0
     if "pending_example_prompt" not in st.session_state:
         st.session_state.pending_example_prompt = None
+    if "active_chat_id" not in st.session_state:
+        st.session_state.active_chat_id = None
+    if "confirm_delete_chat_id" not in st.session_state:
+        st.session_state.confirm_delete_chat_id = None
+    if "history_warning" not in st.session_state:
+        st.session_state.history_warning = None
+    if "sidebar_language" not in st.session_state:
+        st.session_state.sidebar_language = next(iter(LANGUAGE_OPTIONS.keys()))
+    if "sidebar_model" not in st.session_state:
+        st.session_state.sidebar_model = next(iter(MODEL_OPTIONS.keys()))
+    if "sidebar_repo_url" not in st.session_state:
+        st.session_state.sidebar_repo_url = ""
 
 
 def _reset_chat() -> None:
-    """Clear conversation history, pending example prompt, and uploaded-file state."""
+    """Clear conversation history, active chat, and uploaded-file state."""
     st.session_state.messages = []
     st.session_state.uploader_key += 1
     st.session_state.pending_example_prompt = None
+    st.session_state.active_chat_id = None
+    st.session_state.confirm_delete_chat_id = None
 
 
 def _queue_example_prompt(example_prompt: str) -> None:
     """Stage an example prompt to run once on the current rerun."""
     st.session_state.pending_example_prompt = example_prompt
+
+
+def _load_saved_chat(chat_id: str) -> None:
+    """Load a saved chat's messages, model, and language into session_state."""
+    try:
+        chat = get_chat(chat_id)
+    except Exception:
+        st.session_state.history_warning = "Could not load the selected chat."
+        return
+
+    if chat is None:
+        st.session_state.history_warning = "Selected chat is no longer available."
+        return
+
+    st.session_state.history_warning = None
+    st.session_state.messages = [dict(msg) for msg in chat.get("messages", [])]
+    st.session_state.active_chat_id = chat["id"]
+    st.session_state.pending_example_prompt = None
+    st.session_state.confirm_delete_chat_id = None
+
+    saved_lang = str(chat.get("language") or "")
+    if saved_lang in LANGUAGE_OPTIONS:
+        st.session_state.sidebar_language = saved_lang
+
+    saved_model = str(chat.get("model") or "")
+    if saved_model in MODEL_OPTIONS:
+        st.session_state.sidebar_model = saved_model
+
+
+def _request_delete_chat(chat_id: str) -> None:
+    """Stage a two-click delete confirmation for the given chat."""
+    st.session_state.confirm_delete_chat_id = chat_id
+
+
+def _cancel_delete_chat() -> None:
+    """Cancel pending chat deletion."""
+    st.session_state.confirm_delete_chat_id = None
+
+
+def _confirm_delete_chat(chat_id: str) -> None:
+    """Delete the confirmed chat and reset active state if it was open."""
+    try:
+        delete_chat(chat_id)
+        st.session_state.history_warning = None
+    except Exception:
+        st.session_state.history_warning = "Could not delete chat history entry."
+        return
+
+    if st.session_state.active_chat_id == chat_id:
+        _reset_chat()
+    else:
+        st.session_state.confirm_delete_chat_id = None
+
+
+def _render_recent_chats() -> None:
+    """Render the Recent chats list in the sidebar under New chat."""
+    st.caption("Recent chats")
+
+    recent_chats: list[dict[str, object]] = []
+    try:
+        recent_chats = load_chats()[:MAX_RECENT_CHATS]
+    except Exception:
+        st.session_state.history_warning = "Could not read saved chat history."
+
+    if st.session_state.history_warning:
+        st.warning(st.session_state.history_warning)
+
+    if not recent_chats:
+        st.caption("No saved chats yet.")
+        return
+
+    active_id = st.session_state.active_chat_id
+    confirm_id = st.session_state.confirm_delete_chat_id
+
+    for chat in recent_chats:
+        chat_id = str(chat["id"])
+        title = str(chat.get("title") or "Untitled chat")
+        is_active = chat_id == active_id
+
+        col_select, col_del = st.columns([5, 1], gap="small")
+        with col_select:
+            st.button(
+                title,
+                key=f"history_select_{chat_id}",
+                type="primary" if is_active else "secondary",
+                width="stretch",
+                on_click=_load_saved_chat,
+                args=(chat_id,),
+            )
+        with col_del:
+            st.button(
+                "",
+                icon=":material/delete:",
+                key=f"history_delete_{chat_id}",
+                help="Delete chat",
+                width="stretch",
+                on_click=_request_delete_chat,
+                args=(chat_id,),
+            )
+
+        if confirm_id == chat_id:
+            c_confirm, c_cancel = st.columns(2, gap="small")
+            with c_confirm:
+                st.button(
+                    "Confirm",
+                    key=f"history_confirm_delete_{chat_id}",
+                    type="primary",
+                    width="stretch",
+                    on_click=_confirm_delete_chat,
+                    args=(chat_id,),
+                )
+            with c_cancel:
+                st.button(
+                    "Cancel",
+                    key=f"history_cancel_delete_{chat_id}",
+                    width="stretch",
+                    on_click=_cancel_delete_chat,
+                )
 
 
 def _render_sidebar() -> tuple[str, str, str, list[object]]:
@@ -141,6 +282,8 @@ def _render_sidebar() -> tuple[str, str, str, list[object]]:
             on_click=_reset_chat,
         )
 
+        _render_recent_chats()
+
         st.divider()
 
         lang_keys = list(LANGUAGE_OPTIONS.keys())
@@ -148,7 +291,7 @@ def _render_sidebar() -> tuple[str, str, str, list[object]]:
             "Language",
             options=lang_keys,
             format_func=lambda code: LANGUAGE_OPTIONS[code],
-            index=0,
+            key="sidebar_language",
         )
 
         model_keys = list(MODEL_OPTIONS.keys())
@@ -156,7 +299,7 @@ def _render_sidebar() -> tuple[str, str, str, list[object]]:
             "Model",
             options=model_keys,
             format_func=lambda key: MODEL_OPTIONS[key],
-            index=0,
+            key="sidebar_model",
         )
 
         st.divider()
@@ -164,6 +307,7 @@ def _render_sidebar() -> tuple[str, str, str, list[object]]:
         repo_url = st.text_input(
             "Repository URL (optional)",
             placeholder="https://github.com/owner/repo",
+            key="sidebar_repo_url",
             help="Optional GitHub repo URL (passed to the backend; fetched once RAG is wired in).",
         )
 
@@ -251,6 +395,29 @@ def _render_welcome(lang: str, model: str) -> None:
     )
 
 
+def _persist_active_chat(lang: str, model: str) -> None:
+    """Save the active conversation to local chat history if it has messages."""
+    messages = st.session_state.messages
+    if not messages:
+        return
+
+    chat_id = st.session_state.active_chat_id or uuid.uuid4().hex[:12]
+    try:
+        saved = save_chat(
+            {
+                "id": chat_id,
+                "model": model,
+                "language": lang,
+                "messages": messages,
+            }
+        )
+        if saved is not None:
+            st.session_state.active_chat_id = saved["id"]
+            st.session_state.history_warning = None
+    except Exception:
+        st.session_state.history_warning = "Could not save chat history."
+
+
 def _submit_prompt(
     prompt: str,
     lang: str,
@@ -293,6 +460,8 @@ def _submit_prompt(
                     "model_id": response.model_id,
                 }
             )
+            _persist_active_chat(lang=lang, model=model)
+            st.rerun()
         except ImproverError as exc:
             error_msg = str(exc)
             st.error(error_msg)
@@ -361,7 +530,10 @@ def main() -> None:
                 )
 
     # Bottom chat input (plus one-shot example card trigger)
-    typed_prompt = st.chat_input(str(UI_COPY[lang]["chat_placeholder"]))
+    typed_prompt = st.chat_input(
+        str(UI_COPY[lang]["chat_placeholder"]),
+        key="chat_prompt_input",
+    )
     prompt = pending_prompt or typed_prompt
     if not prompt:
         return

@@ -1,0 +1,187 @@
+"""Tests for persistent local chat history and sidebar Recent chats UI."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+from streamlit.testing.v1 import AppTest
+
+from app.backend import ImproverResponse
+from app.history_store import (
+    MAX_CHATS,
+    MAX_MESSAGE_CHARS,
+    delete_chat,
+    get_chat,
+    load_chats,
+    make_title,
+    save_chat,
+)
+
+_APP_PATH = str(Path(__file__).resolve().parent.parent / "app" / "main.py")
+
+
+def test_make_title_truncates_and_handles_empty() -> None:
+    """make_title keeps first 40 normalized chars and defaults empty input."""
+    assert make_title("") == "Untitled chat"
+    assert make_title("   \n\t  ") == "Untitled chat"
+    long_text = "  Build   a   comprehensive prompt for Python API testing and docs  "
+    title = make_title(long_text)
+    assert len(title) == 40
+    assert title == "Build a comprehensive prompt for Python "
+
+
+def test_save_load_get_delete_roundtrip_and_unicode(tmp_path: Path) -> None:
+    """Roundtrip preserves UTF-8 unicode, model, language, and caps content."""
+    chats_file = tmp_path / "chats.json"
+
+    # Empty messages are never saved
+    assert save_chat({"model": "base", "language": "en", "messages": []}, path=chats_file) is None
+    assert not chats_file.exists()
+
+    unicode_text = "Türkçe istem geliştirme 🚀 — café naïve 日本語"
+    huge_text = "x" * (MAX_MESSAGE_CHARS + 500)
+    saved = save_chat(
+        {
+            "id": "chat-1",
+            "model": "tuned",
+            "language": "tr",
+            "messages": [
+                {"role": "user", "content": unicode_text, "secret_token": "should-not-save"},
+                {"role": "assistant", "content": huge_text},
+            ],
+        },
+        path=chats_file,
+    )
+    assert saved is not None
+    assert saved["id"] == "chat-1"
+    assert saved["model"] == "tuned"
+    assert saved["language"] == "tr"
+    assert len(saved["messages"][1]["content"]) == MAX_MESSAGE_CHARS
+    assert "secret_token" not in saved["messages"][0]
+
+    loaded = load_chats(path=chats_file)
+    assert len(loaded) == 1
+    assert loaded[0]["messages"][0]["content"] == unicode_text
+
+    fetched = get_chat("chat-1", path=chats_file)
+    assert fetched is not None
+    assert fetched["title"] == make_title(unicode_text)
+
+    assert delete_chat("chat-1", path=chats_file) is True
+    assert delete_chat("chat-1", path=chats_file) is False
+    assert load_chats(path=chats_file) == []
+
+    # No leftover temporary files
+    leftover_tmps = list(tmp_path.glob("*.tmp"))
+    assert leftover_tmps == []
+
+
+def test_save_chat_enforces_50_chat_cap(tmp_path: Path) -> None:
+    """Saving more than 50 chats keeps only the 50 newest entries."""
+    chats_file = tmp_path / "chats.json"
+    for idx in range(55):
+        save_chat(
+            {
+                "id": f"c-{idx:03d}",
+                "updated_at": f"2026-12-21T10:{idx:02d}:00Z",
+                "model": "base",
+                "language": "en",
+                "messages": [
+                    {"role": "user", "content": f"Prompt {idx}"},
+                    {"role": "assistant", "content": f"Improved {idx}"},
+                ],
+            },
+            path=chats_file,
+        )
+
+    chats = load_chats(path=chats_file)
+    assert len(chats) == MAX_CHATS
+    assert chats[0]["id"] == "c-054"
+    assert chats[-1]["id"] == "c-005"
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_corrupt_file_recovery(tmp_path: Path) -> None:
+    """Corrupt JSON or invalid schema is quarantined and load_chats returns []."""
+    chats_file = tmp_path / "chats.json"
+    chats_file.write_text("{not valid json", encoding="utf-8")
+
+    assert load_chats(path=chats_file) == []
+    assert not chats_file.exists()
+    quarantined = list(tmp_path.glob("chats.corrupt.*.json"))
+    assert len(quarantined) == 1
+
+    # Invalid schema version also quarantines safely
+    chats_file.write_text(json.dumps({"version": 99, "chats": []}), encoding="utf-8")
+    assert load_chats(path=chats_file) == []
+    assert len(list(tmp_path.glob("chats.corrupt.*.json"))) == 2
+
+
+def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> None:
+    """AppTest verifies saving, reloading, two-click deletion, and error warning."""
+    chats_file = tmp_path / "chats.json"
+
+    def fake_run_improver(
+        request: str,
+        lang: str = "en",
+        model: str = "base",
+        uploads: object = None,
+        repo_url: str | None = None,
+    ) -> ImproverResponse:
+        return ImproverResponse(
+            stream=iter([f"Improved ({model}/{lang}): {request}"]),
+            sources=[],
+            model_id=model,
+            lang=lang,
+        )
+
+    with (
+        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
+        patch("app.backend.run_improver", side_effect=fake_run_improver),
+    ):
+        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        assert not at.exception
+
+        # Submit an example card under Turkish + tuned model
+        at.sidebar.selectbox(key="sidebar_language").select("tr").run()
+        at.sidebar.radio(key="sidebar_model").set_value("tuned").run()
+        at.button(key="example_card_0").click().run()
+        assert not at.exception
+
+        saved = load_chats(path=chats_file)
+        assert len(saved) == 1
+        chat_id = saved[0]["id"]
+        assert saved[0]["model"] == "tuned"
+        assert saved[0]["language"] == "tr"
+
+        # Start a new chat and switch back to en/base
+        at.button(key="new_chat_button").click().run()
+        at.sidebar.selectbox(key="sidebar_language").select("en").run()
+        at.sidebar.radio(key="sidebar_model").set_value("base").run()
+        assert at.session_state["messages"] == []
+
+        # Reload saved chat from sidebar Recent chats -> restores messages, model, and language
+        at.button(key=f"history_select_{chat_id}").click().run()
+        assert not at.exception
+        assert len(at.session_state["messages"]) == 2
+        assert at.sidebar.selectbox(key="sidebar_language").value == "tr"
+        assert at.sidebar.radio(key="sidebar_model").value == "tuned"
+
+        # Two-click delete confirmation
+        at.button(key=f"history_delete_{chat_id}").click().run()
+        assert not at.exception
+        assert len(load_chats(path=chats_file)) == 1
+        at.button(key=f"history_confirm_delete_{chat_id}").click().run()
+        assert not at.exception
+        assert load_chats(path=chats_file) == []
+        assert at.session_state["messages"] == []
+
+
+def test_history_failure_shows_warning_without_crashing(tmp_path: Path) -> None:
+    """If reading history fails, sidebar shows a warning and the app remains usable."""
+    with patch("app.history_store.load_chats", side_effect=OSError("disk error")):
+        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        assert not at.exception
+        assert any("Could not read saved chat history." in w.value for w in at.sidebar.warning)
