@@ -1,11 +1,12 @@
 """Claude-inspired minimal Streamlit chat UI for Prompt Improver.
 
-UI-only module: all model/backend logic lives in `app/backend.py` so this file
-can be freely restyled without changing backend behavior.
+UI-only module: all model/backend logic lives in `app/backend.py` and styling
+lives in `app/theme.py` so this file stays focused on layout and interaction.
 """
 
 from __future__ import annotations
 
+from html import escape
 from pathlib import Path
 import sys
 
@@ -22,20 +23,45 @@ from app.backend import (
     ImproverError,
     run_improver,
 )
+from app.theme import inject_theme_css
 
-UI_COPY: dict[str, dict[str, str]] = {
+UI_COPY: dict[str, dict[str, object]] = {
     "en": {
         "welcome_title": "What prompt would you like to improve?",
         "welcome_subtitle": (
             "Share a rough task or draft below and I will rewrite it into a clear, "
             "structured prompt ready for any LLM."
         ),
+        "examples_heading": "Try an example",
         "chat_placeholder": "Describe your task or paste a draft prompt…",
+        "input_hint": "Press Enter to send, Shift+Enter for a new line",
         "sources_label": "Sources",
         "sources_empty": (
             "No sources attached yet. Grounded citations (D#, DB#, API#) will appear "
             "here once the RAG pipeline is connected."
         ),
+        "examples": [
+            {
+                "title": "Write a story",
+                "description": "Turn 'write me a story about a dragon' into a rich prompt",
+                "prompt": "write me a story about a dragon",
+            },
+            {
+                "title": "Code help",
+                "description": "Shape a vague bug report into a clear debugging prompt",
+                "prompt": "help me debug why my Python API endpoint is returning 500 errors",
+            },
+            {
+                "title": "Business email",
+                "description": "Turn a quick note into a structured client follow-up prompt",
+                "prompt": "write a polite follow-up email to a client after a product demo",
+            },
+            {
+                "title": "Study plan",
+                "description": "Expand a learning goal into a structured weekly study prompt",
+                "prompt": "create a 4-week study plan to learn SQL and data modeling",
+            },
+        ],
     },
     "tr": {
         "welcome_title": "Hangi istemi geliştirmek istersiniz?",
@@ -43,108 +69,38 @@ UI_COPY: dict[str, dict[str, str]] = {
             "Taslak isteğinizi aşağıya yazın; net, yapılandırılmış ve doğrudan "
             "kullanıma hazır bir isteme dönüştüreyim."
         ),
+        "examples_heading": "Bir örnek deneyin",
         "chat_placeholder": "Görevinizi anlatın veya taslak isteminizi yapıştırın…",
+        "input_hint": "Göndermek için Enter, yeni satır için Shift+Enter tuşlarına basın",
         "sources_label": "Sources",
         "sources_empty": (
             "Henüz kaynak eklenmedi. RAG hattı bağlandığında dayanak atıfları "
             "(D#, DB#, API#) burada görünecektir."
         ),
+        "examples": [
+            {
+                "title": "Hikaye yaz",
+                "description": "'Bana bir ejderha hikayesi yaz' isteğini zengin bir isteme dönüştür",
+                "prompt": "bana bir ejderha hakkında hikaye yaz",
+            },
+            {
+                "title": "Kod yardımı",
+                "description": "Belirsiz bir hata notunu net bir hata ayıklama istemine çevir",
+                "prompt": "Python API uç noktam neden 500 hatası veriyor bulmama yardım et",
+            },
+            {
+                "title": "İş e-postası",
+                "description": "Kısa bir notu profesyonel müşteri takip istemine dönüştür",
+                "prompt": "ürün demosundan sonra müşteriye nazik bir takip e-postası yaz",
+            },
+            {
+                "title": "Çalışma planı",
+                "description": "Öğrenme hedefini yapılandırılmış haftalık çalışma istemine çevir",
+                "prompt": "SQL ve veri modelleme öğrenmek için 4 haftalık çalışma planı oluştur",
+            },
+        ],
     },
 }
-
-
-def _inject_styles() -> None:
-    """Apply clean, Claude-inspired minimal styling compatible with light & dark themes."""
-    st.markdown(
-        """
-        <style>
-        /* Centered editorial reading width */
-        .block-container {
-            max-width: 48rem;
-            padding-top: 2rem;
-            padding-bottom: 5rem;
-        }
-
-        /* Hide noisy default Streamlit chrome */
-        #MainMenu { visibility: hidden; }
-        footer { visibility: hidden; }
-
-        /* Sidebar typography & spacing */
-        [data-testid="stSidebar"] {
-            border-right: 1px solid rgba(128, 128, 128, 0.16);
-        }
-        .pi-sidebar-brand {
-            font-family: Georgia, "Times New Roman", serif;
-            font-size: 1.35rem;
-            font-weight: 600;
-            letter-spacing: -0.01em;
-            margin-bottom: 0.15rem;
-        }
-        .pi-sidebar-brand span {
-            color: #D97757;
-        }
-        .pi-sidebar-tagline {
-            font-size: 0.82rem;
-            opacity: 0.68;
-            margin-bottom: 1rem;
-        }
-
-        /* Empty-state welcome block */
-        .pi-welcome {
-            text-align: center;
-            margin: 14vh auto 2rem auto;
-            max-width: 34rem;
-        }
-        .pi-welcome-mark {
-            font-size: 2rem;
-            color: #D97757;
-            margin-bottom: 0.5rem;
-        }
-        .pi-welcome-title {
-            font-family: Georgia, "Times New Roman", serif;
-            font-size: 1.9rem;
-            font-weight: 500;
-            line-height: 1.25;
-            margin-bottom: 0.65rem;
-        }
-        .pi-welcome-sub {
-            font-size: 0.96rem;
-            opacity: 0.72;
-            line-height: 1.55;
-            margin-bottom: 1.1rem;
-        }
-        .pi-pill-row {
-            display: inline-flex;
-            gap: 0.5rem;
-            flex-wrap: wrap;
-            justify-content: center;
-        }
-        .pi-pill {
-            font-size: 0.78rem;
-            padding: 0.22rem 0.65rem;
-            border-radius: 999px;
-            border: 1px solid rgba(128, 128, 128, 0.26);
-            opacity: 0.8;
-        }
-
-        /* Subtle chat bubble polish */
-        [data-testid="stChatMessage"] {
-            padding: 0.95rem 1.1rem;
-            border-radius: 0.9rem;
-            margin-bottom: 0.65rem;
-            border: 1px solid rgba(128, 128, 128, 0.14);
-        }
-
-        /* Quiet Sources expander */
-        [data-testid="stExpander"] {
-            border: 1px solid rgba(128, 128, 128, 0.18);
-            border-radius: 0.65rem;
-            margin-top: 0.5rem;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
 
 
 def _init_session_state() -> None:
@@ -153,12 +109,20 @@ def _init_session_state() -> None:
         st.session_state.messages = []
     if "uploader_key" not in st.session_state:
         st.session_state.uploader_key = 0
+    if "pending_example_prompt" not in st.session_state:
+        st.session_state.pending_example_prompt = None
 
 
 def _reset_chat() -> None:
-    """Clear conversation history and uploaded-file widget state."""
+    """Clear conversation history, pending example prompt, and uploaded-file state."""
     st.session_state.messages = []
     st.session_state.uploader_key += 1
+    st.session_state.pending_example_prompt = None
+
+
+def _queue_example_prompt(example_prompt: str) -> None:
+    """Stage an example prompt to run once on the current rerun."""
+    st.session_state.pending_example_prompt = example_prompt
 
 
 def _render_sidebar() -> tuple[str, str, str, list[object]]:
@@ -170,9 +134,12 @@ def _render_sidebar() -> tuple[str, str, str, list[object]]:
             unsafe_allow_html=True,
         )
 
-        if st.button("＋ New chat", use_container_width=True):
-            _reset_chat()
-            st.rerun()
+        st.button(
+            "＋ New chat",
+            key="new_chat_button",
+            width="stretch",
+            on_click=_reset_chat,
+        )
 
         st.divider()
 
@@ -218,73 +185,81 @@ def _render_sidebar() -> tuple[str, str, str, list[object]]:
 def _render_sources_panel(sources: list[dict[str, str]], lang: str) -> None:
     """Render collapsible Sources panel beneath an assistant answer."""
     copy = UI_COPY[lang]
-    with st.expander(copy["sources_label"], expanded=False):
+    with st.expander(str(copy["sources_label"]), expanded=False):
         if sources:
             for item in sources:
                 eid = item.get("id", "SRC")
                 summary = item.get("summary", "")
                 st.markdown(f"- **{eid}**: {summary}")
         else:
-            st.caption(copy["sources_empty"])
+            st.caption(str(copy["sources_empty"]))
 
 
 def _render_welcome(lang: str, model: str) -> None:
-    """Render centered Claude-like empty state before the first message."""
+    """Render centered empty-state welcome hero, status pills, and 2x2 example cards."""
     copy = UI_COPY[lang]
+    model_label = escape(MODEL_OPTIONS[model])
+    lang_label = escape(LANGUAGE_OPTIONS[lang])
+    welcome_title = escape(str(copy["welcome_title"]))
+    welcome_subtitle = escape(str(copy["welcome_subtitle"]))
+    examples_heading = escape(str(copy["examples_heading"]))
+    input_hint = escape(str(copy["input_hint"]))
+
     st.markdown(
         f"""
         <div class="pi-welcome">
-            <div class="pi-welcome-mark">✦</div>
-            <div class="pi-welcome-title">{copy["welcome_title"]}</div>
-            <div class="pi-welcome-sub">{copy["welcome_subtitle"]}</div>
-            <div class="pi-pill-row">
-                <span class="pi-pill">{MODEL_OPTIONS[model]}</span>
-                <span class="pi-pill">{LANGUAGE_OPTIONS[lang]}</span>
+            <div class="pi-welcome-mark" aria-hidden="true">✦</div>
+            <div class="pi-welcome-title">{welcome_title}</div>
+            <div class="pi-welcome-sub">{welcome_subtitle}</div>
+            <div class="pi-pill-row" aria-label="Active configuration">
+                <span class="pi-pill">
+                    <span class="pi-pill-dot pi-pill-dot--model" aria-hidden="true"></span>
+                    {model_label}
+                </span>
+                <span class="pi-pill">
+                    <span class="pi-pill-dot pi-pill-dot--lang" aria-hidden="true"></span>
+                    {lang_label}
+                </span>
             </div>
         </div>
+        <div class="pi-examples-heading">{examples_heading}</div>
         """,
         unsafe_allow_html=True,
     )
 
+    examples = list(copy["examples"])
+    with st.container(key="pi_example_grid"):
+        for row_start in range(0, len(examples), 2):
+            cols = st.columns(2, gap="small")
+            for offset, col in enumerate(cols):
+                idx = row_start + offset
+                if idx >= len(examples):
+                    continue
+                card = examples[idx]
+                with col:
+                    st.button(
+                        f"**{card['title']}**\n\n{card['description']}",
+                        key=f"example_card_{idx}",
+                        width="stretch",
+                        on_click=_queue_example_prompt,
+                        args=(card["prompt"],),
+                    )
 
-def main() -> None:
-    """Entry point for `streamlit run app/main.py`."""
-    st.set_page_config(
-        page_title="Prompt Improver",
-        page_icon="✨",
-        layout="centered",
-        initial_sidebar_state="expanded",
+    st.markdown(
+        f'<div class="pi-input-hint">{input_hint}</div>',
+        unsafe_allow_html=True,
     )
-    _inject_styles()
-    _init_session_state()
 
-    lang, model, repo_url, uploads = _render_sidebar()
 
-    welcome_slot = st.empty()
-    if not st.session_state.messages:
-        with welcome_slot.container():
-            _render_welcome(lang=lang, model=model)
-
-    # Render conversation history
-    for message in st.session_state.messages:
-        role = message["role"]
-        avatar = "✨" if role == "assistant" else None
-        with st.chat_message(role, avatar=avatar):
-            if message.get("error"):
-                st.error(message["error"])
-            else:
-                st.markdown(message["content"])
-            if role == "assistant":
-                _render_sources_panel(
-                    sources=message.get("sources", []),
-                    lang=message.get("lang", lang),
-                )
-
-    # Bottom chat input
-    prompt = st.chat_input(UI_COPY[lang]["chat_placeholder"])
-    if not prompt:
-        return
-
+def _submit_prompt(
+    prompt: str,
+    lang: str,
+    model: str,
+    repo_url: str,
+    uploads: list[object],
+    welcome_slot: st.delta_generator.DeltaGenerator,
+) -> None:
+    """Submit a user prompt through the shared backend execution and rendering path."""
     welcome_slot.empty()
 
     st.session_state.messages.append({"role": "user", "content": prompt})
@@ -347,6 +322,58 @@ def main() -> None:
                     "lang": lang,
                 }
             )
+
+
+def main() -> None:
+    """Entry point for `streamlit run app/main.py`."""
+    st.set_page_config(
+        page_title="Prompt Improver",
+        page_icon="✨",
+        layout="centered",
+        initial_sidebar_state="expanded",
+    )
+    inject_theme_css()
+    _init_session_state()
+
+    lang, model, repo_url, uploads = _render_sidebar()
+
+    pending_prompt: str | None = st.session_state.pending_example_prompt
+    st.session_state.pending_example_prompt = None
+
+    welcome_slot = st.empty()
+    if not st.session_state.messages and not pending_prompt:
+        with welcome_slot.container():
+            _render_welcome(lang=lang, model=model)
+
+    # Render conversation history
+    for message in st.session_state.messages:
+        role = message["role"]
+        avatar = "✨" if role == "assistant" else None
+        with st.chat_message(role, avatar=avatar):
+            if message.get("error"):
+                st.error(message["error"])
+            else:
+                st.markdown(message["content"])
+            if role == "assistant":
+                _render_sources_panel(
+                    sources=message.get("sources", []),
+                    lang=message.get("lang", lang),
+                )
+
+    # Bottom chat input (plus one-shot example card trigger)
+    typed_prompt = st.chat_input(str(UI_COPY[lang]["chat_placeholder"]))
+    prompt = pending_prompt or typed_prompt
+    if not prompt:
+        return
+
+    _submit_prompt(
+        prompt=prompt,
+        lang=lang,
+        model=model,
+        repo_url=repo_url,
+        uploads=uploads,
+        welcome_slot=welcome_slot,
+    )
 
 
 if __name__ == "__main__":
