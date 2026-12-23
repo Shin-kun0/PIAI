@@ -1,0 +1,11 @@
+task_type_id,name_en,name_tr,description_en,description_tr
+bugfix,Bug fix,Hata düzeltme,Diagnose and fix incorrect or crashing behaviour in existing code.,Mevcut kodda yanlış veya çöken davranışı teşhis edip düzeltmek.
+feature,New feature,Yeni özellik,"Add new behaviour, endpoints, components or scripts.","Yeni davranış, uç nokta, bileşen veya betik eklemek."
+refactor,Refactor,Yeniden düzenleme,Improve structure and readability without changing behaviour.,Davranışı değiştirmeden yapıyı ve okunabilirliği iyileştirmek.
+testing,Testing,Test yazma,"Write, extend or plan automated and manual tests.","Otomatik ve manuel testleri yazmak, genişletmek veya planlamak."
+docs,Documentation,Dokümantasyon,"Write READMEs, API docs, commit messages and reports.","README, API dokümanı, commit mesajı ve rapor yazmak."
+security,Security,Güvenlik,"Find, fix and prevent vulnerabilities.","Zafiyetleri bulmak, düzeltmek ve önlemek."
+review,Code review,Kod inceleme,"Review code, diffs and features and report findings.","Kodu, diff'leri ve özellikleri inceleyip bulguları raporlamak."
+migration,Migration,Geçiş / taşıma,"Move code, data or config to a new version, schema or tool.","Kodu, veriyi veya yapılandırmayı yeni bir sürüme, şemaya veya araca taşımak."
+performance,Performance,Performans,"Measure and reduce latency, memory and resource use.","Gecikmeyi, bellek ve kaynak kullanımını ölçmek ve azaltmak."
+devops,DevOps,DevOps,"Build pipelines, containers, deployments and runbooks.","Pipeline, konteyner, dağıtım ve çalışma kılavuzu hazırlamak."
