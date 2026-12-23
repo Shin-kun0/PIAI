@@ -40,4 +40,4 @@ TODO: Document how to run the evaluation suite (`eval/cases/`, `eval/runner/`), 
 - **Model revisions**: TODO: Record exact base model IDs, fine-tuned checkpoint revisions, embedding model revisions, and reranker revisions.
 - **Seeds**: TODO: Record deterministic RNG seeds used across sampling, splitting, training, and evaluation.
 - **Dataset versions**: TODO: Record versions/hashes of prompt pattern seed data, ingested corpus documents, fine-tuning datasets, and evaluation case sets.
-- **Index settings**: TODO: Record chunk size, chunk overlap, tokenizer, embedding dimension, distance metric, hybrid search weights, and reranker top-k settings..
+- **Index settings**: TODO: Record chunk size, chunk overlap, tokenizer, embedding dimension, distance metric, hybrid search weights, and reranker top-k settings.
