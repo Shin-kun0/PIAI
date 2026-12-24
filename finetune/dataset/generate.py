@@ -522,36 +522,64 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"\n[{scenario_id}] ({lang} | {row.get('evidence_mode', 'full')}) Sources: {sources_summary}")
 
+        def _evaluate_response(res_dict: dict[str, Any]) -> tuple[list[str], int, bool]:
+            t_text = res_dict["text"] or ""
+            wc = len(t_text.split()) if t_text else 0
+            p_eval = int(res_dict["prompt_eval_count"])
+            near = p_eval >= ctx_warn_threshold
+            d_reason = str(res_dict["done_reason"])
+            errs: list[str] = []
+            if res_dict["error"] is not None or not t_text:
+                errs.append(res_dict["error"] or "empty_output")
+            else:
+                if d_reason == "length":
+                    errs.append("truncated_done_reason_length")
+                errs.extend(validate_output(t_text, lang, allowed_ids=set(evidence_pack.ids())))
+                lower_out = t_text.lower()
+                for forbidden in ("piai", "prompt improver", "evidence pack"):
+                    if forbidden in lower_out:
+                        errs.append(f"forbidden_meta_term:{forbidden}")
+                if short_flag and wc >= args.max_short_words:
+                    errs.append(f"too_long_for_short_request: {wc} words >= {args.max_short_words}")
+            return errs, wc, near
+
+        used_seed = args.seed
+        validation_retries = 0
         res = call_ollama_chat(
             ollama_url=args.ollama_url,
             model_tag=args.model,
             messages=messages,
-            seed=args.seed,
+            seed=used_seed,
             num_ctx=args.num_ctx,
             max_retries=args.max_retries,
         )
+        reasons, word_count, near_ctx = _evaluate_response(res)
+
+        # On validation failure, retry once with a new seed
+        if reasons:
+            validation_retries = 1
+            used_seed = args.seed + 1
+            print(f"  Attempt 1 failed ({'; '.join(reasons)}); retrying once with seed={used_seed}...")
+            res = call_ollama_chat(
+                ollama_url=args.ollama_url,
+                model_tag=args.model,
+                messages=messages,
+                seed=used_seed,
+                num_ctx=args.num_ctx,
+                max_retries=args.max_retries,
+            )
+            reasons, word_count, near_ctx = _evaluate_response(res)
+
         seconds = float(res["seconds"])
         seconds_list.append(seconds)
         prompt_eval_count = int(res["prompt_eval_count"])
-        near_ctx = prompt_eval_count >= ctx_warn_threshold
         done_reason = str(res["done_reason"])
         text = res["text"] or ""
-        word_count = len(text.split()) if text else 0
 
         if near_ctx:
             print(
                 f"  WARNING: prompt_eval_count={prompt_eval_count} is near num_ctx={args.num_ctx}!"
             )
-
-        reasons: list[str] = []
-        if res["error"] is not None or not text:
-            reasons.append(res["error"] or "empty_output")
-        else:
-            if done_reason == "length":
-                reasons.append("truncated_done_reason_length")
-            reasons.extend(validate_output(text, lang, allowed_ids=set(evidence_pack.ids())))
-            if short_flag and word_count > args.max_short_words:
-                reasons.append(f"too_long_for_short_request: {word_count} words > {args.max_short_words}")
 
         validation_result = "PASS" if not reasons else "; ".join(reasons)
 
@@ -561,7 +589,7 @@ def main(argv: list[str] | None = None) -> int:
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "scenario_id": scenario_id,
                 "model_tag": args.model,
-                "seed": args.seed,
+                "seed": used_seed,
                 "seconds": seconds,
                 "prompt_eval_count": prompt_eval_count,
                 "near_ctx_limit": near_ctx,
@@ -569,7 +597,7 @@ def main(argv: list[str] | None = None) -> int:
                 "word_count": word_count,
                 "is_short_request": short_flag,
                 "validation_result": validation_result,
-                "retry_count": res["retry_count"],
+                "retry_count": int(res["retry_count"]) + validation_retries,
                 "http_status": res["http_status"],
             },
         )
