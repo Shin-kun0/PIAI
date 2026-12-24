@@ -1,4 +1,4 @@
-"""Light and cool-dark lavender theme system for the Prompt Improver Streamlit UI.
+"""System-aware light and cool-dark lavender theme system for Prompt Improver UI.
 
 Contains palette constants and CSS injection only (no business logic).
 """
@@ -87,6 +87,8 @@ THEMES: dict[str, dict[str, str]] = {
     "light": LIGHT_PALETTE,
 }
 
+VALID_THEME_MODES = ("system", "dark", "light")
+
 _POPOVER_SHADOWS: dict[str, str] = {
     "dark": "0 8px 24px rgba(0, 0, 0, 0.25)",
     "light": "0 8px 24px rgba(30, 27, 46, 0.12)",
@@ -94,45 +96,81 @@ _POPOVER_SHADOWS: dict[str, str] = {
 
 
 def normalize_theme_mode(mode: str | None) -> str:
-    """Normalize a requested theme mode to 'dark' or 'light' (invalid falls back to 'dark')."""
-    if isinstance(mode, str) and mode.strip().lower() == "light":
-        return "light"
-    return "dark"
+    """Normalize a requested theme mode to 'system', 'dark', or 'light'."""
+    if isinstance(mode, str):
+        cleaned = mode.strip().lower()
+        if cleaned in VALID_THEME_MODES:
+            return cleaned
+    return "system"
 
 
-def apply_theme(mode: str = "dark") -> str:
-    """Inject CSS variables and component styles for 'dark' or 'light' mode."""
-    resolved = normalize_theme_mode(mode)
-    p = THEMES[resolved]
-    popover_shadow = _POPOVER_SHADOWS[resolved]
+def build_palette_variables(mode: str) -> str:
+    """Generate CSS custom-property declarations for 'dark' or 'light' from one source."""
+    palette = THEMES[mode]
+    shadow = _POPOVER_SHADOWS[mode]
+    return "\n            ".join(
+        [
+            f"--bg: {palette['bg']};",
+            f"--sidebar: {palette['sidebar']};",
+            f"--surface: {palette['surface']};",
+            f"--surface-hover: {palette['surface_hover']};",
+            f"--border: {palette['border']};",
+            f"--border-strong: {palette['border_strong']};",
+            f"--text: {palette['text']};",
+            f"--muted: {palette['muted']};",
+            f"--accent: {palette['accent']};",
+            f"--accent-hover: {palette['accent_hover']};",
+            f"--accent-pressed: {palette['accent_pressed']};",
+            f"--accent-soft: {palette['accent_soft']};",
+            f"--on-accent: {palette['on_accent']};",
+            f"--success: {palette['success']};",
+            f"--warning: {palette['warning']};",
+            f"--error: {palette['error']};",
+            f"--popover-shadow: {shadow};",
+        ]
+    )
 
-    css = f"""
-        <style>
-        :root {{
-            color-scheme: {resolved};
-            --bg: {p["bg"]};
-            --sidebar: {p["sidebar"]};
-            --surface: {p["surface"]};
-            --surface-hover: {p["surface_hover"]};
-            --border: {p["border"]};
-            --border-strong: {p["border_strong"]};
-            --text: {p["text"]};
-            --muted: {p["muted"]};
-            --accent: {p["accent"]};
-            --accent-hover: {p["accent_hover"]};
-            --accent-pressed: {p["accent_pressed"]};
-            --accent-soft: {p["accent_soft"]};
-            --on-accent: {p["on_accent"]};
-            --success: {p["success"]};
-            --warning: {p["warning"]};
-            --error: {p["error"]};
-            --popover-shadow: {popover_shadow};
+
+def _build_root_theme_block(resolved: str) -> str:
+    """Build the :root (and optional @media dark override) variable block for a mode."""
+    if resolved == "system":
+        light_vars = build_palette_variables("light")
+        dark_vars = build_palette_variables("dark")
+        return f"""        :root {{
+            color-scheme: light dark;
+            {light_vars}
             --radius-card: 12px;
             --radius-input: 10px;
             --transition: 150ms cubic-bezier(0.22, 1, 0.36, 1);
             accent-color: var(--accent);
         }}
+        @media (prefers-color-scheme: dark) {{
+            :root {{
+            {dark_vars}
+            }}
+        }}"""
 
+    mode_vars = build_palette_variables(resolved)
+    return f"""        :root {{
+            color-scheme: {resolved};
+            {mode_vars}
+            --radius-card: 12px;
+            --radius-input: 10px;
+            --transition: 150ms cubic-bezier(0.22, 1, 0.36, 1);
+            accent-color: var(--accent);
+        }}"""
+
+
+def apply_theme(mode: str = "system") -> str:
+    """Inject CSS variables and component styles for 'system', 'dark', or 'light' mode."""
+    resolved = normalize_theme_mode(mode)
+    root_block = _build_root_theme_block(resolved)
+
+    css = f"""
+        <style>
+{root_block}
+
+        /* Component CSS */
         /* App canvas, top header & readable reading width (~760px) */
         .stApp,
         [data-testid="stAppViewContainer"],
@@ -146,9 +184,15 @@ def apply_theme(mode: str = "dark") -> str:
             background-color: var(--bg) !important;
             color: var(--text) !important;
         }}
+        /* Hide Deploy button while preserving Main Menu (three dots) */
+        [data-testid="stAppDeployButton"] {{
+            display: none !important;
+        }}
+        footer {{
+            visibility: hidden;
+        }}
         [data-testid="stHeader"] button,
         [data-testid="stToolbar"] button,
-        [data-testid="stAppDeployButton"] button,
         [data-testid="stMainMenuButton"],
         [data-testid="stToolbarActionButton"],
         [data-testid="stExpandSidebarButton"] button,
@@ -157,7 +201,6 @@ def apply_theme(mode: str = "dark") -> str:
             color: var(--text) !important;
             background-color: transparent !important;
         }}
-        [data-testid="stAppDeployButton"] button:hover,
         [data-testid="stMainMenuButton"]:hover,
         [data-testid="stToolbarActionButton"]:hover,
         [data-testid="stExpandSidebarButton"] button:hover,
@@ -185,16 +228,70 @@ def apply_theme(mode: str = "dark") -> str:
             border-color: var(--border) !important;
         }}
 
+        /* Top-right icon-only three-way theme switcher pill */
+        .st-key-pi_theme_switcher {{
+            position: fixed;
+            top: 10px;
+            right: 56px;
+            z-index: 1000010;
+            width: fit-content !important;
+            max-width: calc(100vw - 72px);
+        }}
+        .st-key-ui_theme_mode,
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] {{
+            width: fit-content !important;
+            max-width: 100%;
+        }}
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] > div:last-child {{
+            display: inline-flex;
+            align-items: center;
+            width: fit-content !important;
+            background-color: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-card);
+            padding: 3px;
+            gap: 2px;
+            box-shadow: none;
+            box-sizing: border-box;
+        }}
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"] {{
+            flex: 0 0 auto;
+            width: 32px;
+            height: 32px;
+            min-width: 32px;
+            min-height: 32px;
+            padding: 0 !important;
+            margin: 0 !important;
+            border-radius: 8px !important;
+            border: none !important;
+            background-color: transparent !important;
+            color: var(--muted) !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color var(--transition), color var(--transition);
+        }}
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"] [data-testid="stIconMaterial"],
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"] span {{
+            color: inherit !important;
+            margin: 0 !important;
+        }}
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"]:not([data-selected="true"]):hover {{
+            background-color: var(--surface-hover) !important;
+            color: var(--text) !important;
+        }}
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"],
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"]:hover {{
+            background-color: var(--accent) !important;
+            color: var(--on-accent) !important;
+        }}
+
         .block-container,
         [data-testid="stMainBlockContainer"] {{
             max-width: 760px;
-            padding-top: 2rem;
+            padding-top: 3.5rem;
             padding-bottom: 5.5rem;
         }}
-
-        /* Keep sidebar toggle; hide default footer */
-        #MainMenu {{ visibility: hidden; }}
-        footer {{ visibility: hidden; }}
 
         /* Typography & captions */
         .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp h6,
@@ -246,9 +343,6 @@ def apply_theme(mode: str = "dark") -> str:
             color: var(--text) !important;
             border-right: 1px solid var(--border);
         }}
-        [data-testid="stSidebarUserContent"] {{
-            padding-bottom: 1rem;
-        }}
         [data-testid="stSidebar"] hr {{
             border-color: var(--border);
         }}
@@ -268,18 +362,6 @@ def apply_theme(mode: str = "dark") -> str:
             font-size: 0.82rem;
             color: var(--muted);
             margin-bottom: 1rem;
-        }}
-
-        /* Sticky bottom theme toggle inside sidebar */
-        .st-key-pi_sidebar_theme_footer {{
-            position: sticky;
-            bottom: 0;
-            z-index: 2;
-            background-color: var(--sidebar);
-            border-top: 1px solid var(--border);
-            padding-top: 0.75rem;
-            padding-bottom: 0.35rem;
-            margin-top: 1rem;
         }}
 
         /* Accessible keyboard focus rings (excluding inner inputs/buttons inside composite controls) */
@@ -406,7 +488,6 @@ def apply_theme(mode: str = "dark") -> str:
             box-shadow: 0 0 0 1px var(--accent) !important;
             outline: none !important;
         }}
-        /* Zero out borders, outlines, shadows, and fills on all inner select/multiselect layers */
         [data-testid="stSelectbox"] [role="group"] > div,
         [data-testid="stSelectbox"] [role="group"] input,
         [data-testid="stSelectbox"] [role="group"] input:focus,
@@ -429,7 +510,6 @@ def apply_theme(mode: str = "dark") -> str:
         [data-testid="stMultiSelect"] input::placeholder {{
             color: var(--muted) !important;
         }}
-        /* Chevron button: no box, no divider, transparent background, muted -> accent on hover/open */
         [data-testid="stSelectbox"] [role="group"] button,
         [data-testid="stSelectbox"] button[aria-label="Open"],
         [data-testid="stSelectbox"] button[aria-label="Clear value"],
@@ -524,7 +604,7 @@ def apply_theme(mode: str = "dark") -> str:
             font-weight: 600 !important;
         }}
 
-        /* Text inputs & text areas: matching single-border treatment */
+        /* Text inputs & text areas: single-border treatment */
         [data-testid="stTextInputRootElement"],
         [data-testid="stTextInput"] > div > div,
         [data-testid="stTextArea"] > div > div {{
@@ -646,7 +726,6 @@ def apply_theme(mode: str = "dark") -> str:
             outline-offset: 2px !important;
             background-color: transparent !important;
         }}
-        /* Unselected radio: empty ring (--surface fill, 2px --border-strong) */
         [data-testid="stRadio"] label[data-testid="stRadioOption"]:not([data-selected="true"]) > div > div:first-child {{
             background-color: var(--surface) !important;
             border: 2px solid var(--border-strong) !important;
@@ -657,7 +736,6 @@ def apply_theme(mode: str = "dark") -> str:
         [data-testid="stRadio"] label[data-testid="stRadioOption"]:hover > div > div:first-child {{
             border-color: var(--accent) !important;
         }}
-        /* Selected radio: lavender accent ring + inner dot */
         [data-testid="stRadio"] label[data-testid="stRadioOption"][data-selected="true"] > div > div:first-child {{
             background-color: var(--surface) !important;
             border: 2px solid var(--accent) !important;
@@ -707,71 +785,20 @@ def apply_theme(mode: str = "dark") -> str:
             background-color: var(--on-accent) !important;
         }}
 
-        /* Segmented Control & Pills (Streamlit 1.68 stButtonGroup) */
-        [data-testid="stButtonGroup"] {{
-            width: 100%;
-            max-width: 100%;
-        }}
-        [data-testid="stButtonGroup"] > div:last-child {{
-            display: flex;
-            width: 100%;
-            max-width: 100%;
-            background-color: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: var(--radius-input);
-            padding: 2px;
-            gap: 2px;
-            box-sizing: border-box;
-        }}
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"],
+        /* Pills (st.pills via stButtonGroup) */
         [data-testid="stButtonGroup"] button[data-variant="pills"] {{
-            flex: 1 1 0;
-            min-width: 0;
-            padding: 0.36rem 0.5rem !important;
-            margin: 0 !important;
-            border-radius: 8px !important;
-            border: 1px solid transparent !important;
-            background-color: transparent !important;
+            background-color: var(--surface) !important;
             color: var(--text) !important;
-            white-space: nowrap !important;
-            transition: background-color var(--transition), color var(--transition), border-color var(--transition);
+            border: 1px solid var(--border) !important;
+            border-radius: var(--radius-input) !important;
         }}
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"] p,
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"] span,
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"] [data-testid="stMarkdownContainer"],
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"] [data-testid="stIconMaterial"],
-        [data-testid="stButtonGroup"] button[data-variant="pills"] p,
-        [data-testid="stButtonGroup"] button[data-variant="pills"] span,
-        [data-testid="stButtonGroup"] button[data-variant="pills"] [data-testid="stMarkdownContainer"],
-        [data-testid="stButtonGroup"] button[data-variant="pills"] [data-testid="stIconMaterial"] {{
-            color: var(--text) !important;
-            opacity: 1 !important;
-            white-space: nowrap !important;
-            overflow: visible !important;
-            text-overflow: clip !important;
-        }}
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"]:not([data-selected="true"]):hover,
         [data-testid="stButtonGroup"] button[data-variant="pills"]:not([data-selected="true"]):hover {{
             background-color: var(--surface-hover) !important;
-            border-color: var(--border) !important;
-            color: var(--text) !important;
+            border-color: var(--border-strong) !important;
         }}
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"],
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"]:hover,
-        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"],
-        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"]:hover {{
+        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] {{
             background-color: var(--accent) !important;
             border-color: var(--accent) !important;
-            color: var(--on-accent) !important;
-        }}
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"] p,
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"] span,
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"] [data-testid="stMarkdownContainer"],
-        [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"] [data-testid="stIconMaterial"],
-        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] p,
-        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] span,
-        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] [data-testid="stMarkdownContainer"],
-        [data-testid="stButtonGroup"] button[data-variant="pills"][data-selected="true"] [data-testid="stIconMaterial"] {{
             color: var(--on-accent) !important;
         }}
 
@@ -912,7 +939,7 @@ def apply_theme(mode: str = "dark") -> str:
         }}
         .pi-welcome {{
             text-align: center;
-            margin: 4vh auto 1.75rem auto;
+            margin: 3vh auto 1.75rem auto;
             max-width: 36rem;
             animation: piFadeRise 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }}
@@ -1163,8 +1190,26 @@ def apply_theme(mode: str = "dark") -> str:
             color: var(--text) !important;
         }}
 
-        /* Stack 2x2 example grid cleanly on narrow viewports */
+        /* Narrow screens: tighten top-right theme pill & stack 2x2 example grid */
         @media (max-width: 640px) {{
+            .st-key-pi_theme_switcher {{
+                top: 8px;
+                right: 48px;
+                max-width: calc(100vw - 60px);
+            }}
+            .st-key-ui_theme_mode [data-testid="stButtonGroup"] > div:last-child {{
+                padding: 2px;
+            }}
+            .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"] {{
+                width: 28px;
+                height: 28px;
+                min-width: 28px;
+                min-height: 28px;
+            }}
+            .block-container,
+            [data-testid="stMainBlockContainer"] {{
+                padding-top: 3.75rem;
+            }}
             .st-key-pi_example_grid [data-testid="stHorizontalBlock"] {{
                 flex-direction: column;
                 gap: 0.55rem;
@@ -1188,5 +1233,5 @@ def apply_theme(mode: str = "dark") -> str:
 
 
 def inject_theme_css() -> None:
-    """Backward-compatible wrapper applying the default dark theme."""
-    apply_theme("dark")
+    """Backward-compatible wrapper applying the default system theme."""
+    apply_theme("system")

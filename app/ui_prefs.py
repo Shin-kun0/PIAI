@@ -1,7 +1,7 @@
 """Persistent UI theme preference store for Prompt Improver (PIAI).
 
-Pure Python module (no Streamlit dependency). Stores only {"theme": "light"|"dark"}
-using atomic file writes and falls back safely to dark mode on missing/corrupt files.
+Pure Python module (no Streamlit dependency). Stores {"theme": "system"|"dark"|"light"}
+using atomic file writes and falls back safely to 'system' on missing/corrupt files.
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ import os
 from pathlib import Path
 import tempfile
 
-DEFAULT_THEME = "dark"
-VALID_THEMES = ("dark", "light")
+DEFAULT_THEME = "system"
+VALID_THEMES = ("system", "dark", "light")
 
 DEFAULT_PREFS_DIR = Path(__file__).resolve().parent / ".ui_prefs"
 DEFAULT_PREFS_FILE = DEFAULT_PREFS_DIR / "prefs.json"
@@ -24,14 +24,16 @@ def _resolve_prefs_path(path: Path | None) -> Path:
 
 
 def normalize_theme(theme: object) -> str:
-    """Normalize a theme value to 'light' or 'dark' (defaulting to 'dark')."""
-    if isinstance(theme, str) and theme.strip().lower() == "light":
-        return "light"
+    """Normalize a theme value to 'system', 'dark', or 'light' (defaulting to 'system')."""
+    if isinstance(theme, str):
+        cleaned = theme.strip().lower()
+        if cleaned in VALID_THEMES:
+            return cleaned
     return DEFAULT_THEME
 
 
 def load_theme_pref(path: Path | None = None) -> str:
-    """Load saved theme preference ('light' or 'dark'), defaulting safely to 'dark'."""
+    """Load saved theme preference ('system'|'dark'|'light'), defaulting to 'system'."""
     target = _resolve_prefs_path(path)
     if not target.exists():
         return DEFAULT_THEME
@@ -51,7 +53,7 @@ def load_theme_pref(path: Path | None = None) -> str:
 
 
 def save_theme_pref(theme: str, path: Path | None = None) -> str:
-    """Atomically persist {'theme': 'light'|'dark'} and return the normalized mode."""
+    """Atomically persist {'theme': 'system'|'dark'|'light'} and return normalized mode."""
     target = _resolve_prefs_path(path)
     normalized = normalize_theme(theme)
     target.parent.mkdir(parents=True, exist_ok=True)
