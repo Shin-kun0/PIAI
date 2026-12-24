@@ -1,7 +1,8 @@
-"""Evidence pack assembly assigning D#, DB#, and API# identifiers."""
+"""Evidence pack builder assigning stable D#, DB#, and API# citation IDs."""
 
 from __future__ import annotations
 
+from src.safety.injection import detect_planted_instructions
 from src.types import Chunk, EvidenceItem, EvidencePack, PatternRecord, RepoContext
 
 
@@ -10,76 +11,83 @@ def build_evidence_pack(
     records: list[PatternRecord],
     repo_context: RepoContext | None,
 ) -> EvidencePack:
-    """Assemble retrieved chunks, SQLite pattern records, and repo context into an EvidencePack.
+    """Assemble chunks (D#), DB patterns (DB#), and repo context (API1) into an EvidencePack.
 
-    ID assignment rules:
-    - Document chunks -> D1, D2, ...
-    - Pattern records -> DB1, DB2, ...
-    - GitHub repo context (when error is None) -> API1
+    If ``repo_context`` carries a non-empty ``error``, ``API1`` is omitted and
+    the error is recorded in ``EvidencePack.warnings``. Any planted instructions
+    detected in untrusted evidence are also recorded as warnings.
     """
     items: dict[str, EvidenceItem] = {}
     warnings: list[str] = []
 
     for idx, chunk in enumerate(chunks, start=1):
         eid = f"D{idx}"
-        page_label = f" (p. {chunk.page})" if chunk.page is not None else ""
+        label = chunk.source or chunk.doc_id or chunk.id
+        if chunk.page is not None:
+            label = f"{label} (p.{chunk.page})"
         items[eid] = EvidenceItem(
             id=eid,
             source_type="doc",
-            label=f"{chunk.source}{page_label}",
-            content=chunk.text,
+            label=label,
+            content=str(chunk.text),
             metadata={
-                "chunk_id": chunk.id,
-                "doc_id": chunk.doc_id,
-                "source": chunk.source,
-                "score": f"{chunk.score:.2f}",
+                "chunk_id": str(chunk.id),
+                "doc_id": str(chunk.doc_id),
+                "source": str(chunk.source),
+                "page": "" if chunk.page is None else str(chunk.page),
+                "score": f"{chunk.score:.4f}",
             },
         )
 
-    for idx, record in enumerate(records, start=1):
+    for idx, rec in enumerate(records, start=1):
         eid = f"DB{idx}"
+        content = f"{rec.name}: {rec.template}"
+        if rec.description:
+            content = f"{content} ({rec.description})"
         items[eid] = EvidenceItem(
             id=eid,
             source_type="db",
-            label=f"Pattern '{record.name}' [{record.task_type}/{record.lang}]",
-            content=f"{record.description} Template: {record.template}",
+            label=f"pattern:{rec.id}",
+            content=content,
             metadata={
-                "pattern_id": record.id,
-                "task_type": record.task_type,
-                "lang": record.lang,
+                "pattern_id": str(rec.id),
+                "task_type": str(rec.task_type),
+                "lang": str(rec.lang),
             },
         )
 
     if repo_context is not None:
         if repo_context.error:
-            warnings.append(
-                f"Repository context unavailable for {repo_context.owner}/{repo_context.repo}: "
-                f"{repo_context.error}"
-            )
-        else:
+            warnings.append(f"GitHub repository context unavailable: {repo_context.error}")
+        elif repo_context.owner or repo_context.repo:
             eid = "API1"
-            languages = ", ".join(repo_context.languages) or "unknown"
-            files = ", ".join(repo_context.key_files) or "none listed"
+            parts: list[str] = [f"{repo_context.owner}/{repo_context.repo}"]
+            if repo_context.description:
+                parts.append(repo_context.description)
+            if repo_context.languages:
+                parts.append(f"Languages: {', '.join(repo_context.languages)}")
+            if repo_context.key_files:
+                parts.append(f"Key files: {', '.join(repo_context.key_files[:8])}")
+            if repo_context.readme_excerpt:
+                parts.append(f"README: {repo_context.readme_excerpt}")
             items[eid] = EvidenceItem(
                 id=eid,
                 source_type="api",
-                label=f"GitHub {repo_context.owner}/{repo_context.repo} ({repo_context.default_branch})",
-                content=(
-                    f"{repo_context.description} "
-                    f"Languages: {languages}. Key files: {files}."
-                ),
+                label=f"github:{repo_context.owner}/{repo_context.repo}",
+                content=" | ".join(parts),
                 metadata={
-                    "owner": repo_context.owner,
-                    "repo": repo_context.repo,
-                    "url": repo_context.url,
-                    "fetched_at": repo_context.fetched_at,
+                    "url": str(repo_context.url),
+                    "default_branch": str(repo_context.default_branch),
+                    "fetched_at": str(repo_context.fetched_at),
                 },
             )
 
-    return EvidencePack(
+    pack = EvidencePack(
         items=items,
         chunks=list(chunks),
         records=list(records),
         repo_context=repo_context,
         warnings=warnings,
     )
+    pack.warnings.extend(detect_planted_instructions(pack))
+    return pack
