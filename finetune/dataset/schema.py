@@ -30,11 +30,16 @@ SCENARIO_COLUMNS: tuple[str, ...] = (
 
 RUN_STATS_COLUMNS: tuple[str, ...] = (
     "timestamp",
-    "model_id",
-    "latency_ms",
-    "prompt_tokens",
-    "output_tokens",
-    "total_tokens",
+    "scenario_id",
+    "model_tag",
+    "seed",
+    "seconds",
+    "prompt_eval_count",
+    "near_ctx_limit",
+    "done_reason",
+    "word_count",
+    "is_short_request",
+    "validation_result",
     "retry_count",
     "http_status",
 )
@@ -60,6 +65,9 @@ class DatasetRecord:
     evidence_pack: list[dict[str, str]] = field(default_factory=list)
     request: str = ""
     target: str = ""
+    model_tag: str = ""
+    seed: int = 42
+    word_count: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
