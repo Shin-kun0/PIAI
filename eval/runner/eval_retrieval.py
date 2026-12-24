@@ -157,7 +157,9 @@ def evaluate_config(
         )
         latencies_ms.append((time.perf_counter() - t0) * 1000.0)
         retrieved_ids = [str(ch.id) for ch in chunks]
-        p, r, m = compute_metrics(retrieved_ids, case["gold_chunks"], k=k)
+        strategy_gold = {g for g in case["gold_chunks"] if f"-{config.chunking}-" in g}
+        effective_gold = strategy_gold if strategy_gold else case["gold_chunks"]
+        p, r, m = compute_metrics(retrieved_ids, effective_gold, k=k)
         precisions.append(p)
         recalls.append(r)
         mrrs.append(m)
