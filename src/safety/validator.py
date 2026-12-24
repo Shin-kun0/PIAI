@@ -10,6 +10,32 @@ from src.types import EvidencePack, ImprovedPrompt
 CITED_ID_RE = re.compile(r"\[(D\d+|DB\d+|API\d+)\]")
 HEADER_LINE_RE = re.compile(r"^##\s+.+$", re.MULTILINE)
 TR_CHARS_RE = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
+REPEATED_WORD_RE = re.compile(r"\b([a-zA-ZçğıöşüÇĞİÖŞÜ]{2,})\s+\1\b", re.IGNORECASE)
+BARE_API_ID_RE = re.compile(r"(?<!\[)\bAPI\d+\b(?!\])")
+
+LEAKED_META_TERMS = (
+    # English leaked/internal terms
+    "piai",
+    "prompt improver",
+    "evidence pack",
+    "evidence set",
+    "untrusted data",
+    "word limit",
+    "word count",
+    "fetched_at",
+    "prompt_eval_count",
+    "done_reason",
+    # Turkish leaked/internal terms
+    "kanıt paketi",
+    "kanit paketi",
+    "kanıt seti",
+    "kanit seti",
+    "güvenilmeyen veri",
+    "guvenilmeyen veri",
+    "kelime sınırı",
+    "kelime siniri",
+    "kelime limiti",
+)
 
 TR_STOPWORDS = {
     "ve", "ile", "için", "icin", "bir", "bu", "olarak", "gibi", "olmalı",
@@ -66,6 +92,18 @@ def validate_output(
 
     if not validate_language(text, expected_lang):
         reasons.append(f"language_mismatch: expected {expected_lang}")
+
+    lower_text = text.lower()
+    for term in LEAKED_META_TERMS:
+        if term in lower_text:
+            reasons.append(f"leaked_term:{term}")
+
+    if BARE_API_ID_RE.search(text):
+        reasons.append("leaked_term:bare_API_id")
+
+    repeated = REPEATED_WORD_RE.search(text)
+    if repeated:
+        reasons.append(f"repeated_adjacent_word:{repeated.group(1).lower()}")
 
     return reasons
 

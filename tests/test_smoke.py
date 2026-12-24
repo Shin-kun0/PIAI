@@ -33,7 +33,7 @@ Provide structured markdown sections with bulleted checklists.
 
 ## Acceptance criteria
 - All 7 required headers appear in order.
-- Every cited evidence ID exists in the evidence pack [D1].
+- Every cited reference ID is valid [D1].
 
 ## Assumptions / Open questions
 - Assumed Python 3.11+ because the request did not specify a runtime.
@@ -73,7 +73,7 @@ Sağlanan kanıt belgesi [D1] ve istem deseni [DB1] kullanılarak güvenilir bir
 Belirsiz isteği açık adımlar, kısıtlar ve doğrulanabilir kabul kriterleriyle yeniden yaz.
 
 ## Constraints
-- Yalnızca kanıt paketinde bulunan kimliklere atıf yap [D1].
+- Yalnızca sağlanan kaynak kimliklerine atıf yap [D1].
 - Kısa, net ve kapsam içinde kal.
 
 ## Output format
