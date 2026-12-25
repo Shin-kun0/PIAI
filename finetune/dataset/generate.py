@@ -213,6 +213,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--max-short-words", type=int, default=DEFAULT_MAX_SHORT_WORDS, help="Max words for short requests.")
     parser.add_argument("--limit", type=int, default=10, help="Max number of new scenarios to process.")
     parser.add_argument("--max-retries", type=int, default=2, help="Max retries on transient errors.")
+    parser.add_argument(
+        "--eval-references",
+        action="store_true",
+        help=(
+            "Explicitly generate reference answers for split=heldout rows ONLY, writing to a "
+            "separate eval file (default: eval/cases/heldout_references.jsonl) that training never reads."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -226,13 +234,30 @@ def main(argv: list[str] | None = None) -> int:
     with args.input.open("r", encoding="utf-8", newline="") as fh:
         rows = list(csv.DictReader(fh))
 
-    # Refuse to run any row with split=heldout before making any teacher calls.
     heldout_rows = [r for r in rows if (r.get("split") or "").strip().lower() == "heldout"]
-    if heldout_rows:
+    if args.eval_references:
+        if not heldout_rows:
+            print("ERROR: --eval-references passed, but no split=heldout rows found.", file=sys.stderr)
+            return 1
+        if args.output == DEFAULT_OUTPUT_PATH:
+            args.output = REPO_ROOT / "eval" / "cases" / "heldout_references.jsonl"
+        if args.failures == DEFAULT_FAILURES_PATH:
+            args.failures = REPO_ROOT / "eval" / "results" / "heldout_ref_failures.jsonl"
+        if args.stats == DEFAULT_STATS_PATH:
+            args.stats = REPO_ROOT / "eval" / "results" / "heldout_ref_stats.csv"
+        resolved_out = str(args.output.resolve()).replace("\\", "/")
+        if "/finetune/dataset/ready/" in resolved_out or "/finetune/dataset/raw/" in resolved_out:
+            print(
+                f"REFUSED: --eval-references output ({args.output}) must never point into training directories.",
+                file=sys.stderr,
+            )
+            return 2
+        rows = heldout_rows
+    elif heldout_rows:
         ids = ", ".join(r.get("scenario_id", "unknown") for r in heldout_rows)
         print(
             f"REFUSED: split=heldout rows detected ({ids}). "
-            "Held-out evaluation rows must never be sent to the teacher.",
+            "Held-out evaluation rows must never be sent to the teacher without --eval-references.",
             file=sys.stderr,
         )
         return 2
