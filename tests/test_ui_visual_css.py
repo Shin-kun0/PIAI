@@ -146,7 +146,7 @@ def test_chat_input_textarea_disables_outline_and_box_shadow() -> None:
 
 
 def test_chat_input_attach_button_is_plain_plus_and_removed_rules_absent() -> None:
-    """Attach button is frameless (no border/bg/shadow), chips themed, hint and lang dot removed."""
+    """Attach button is frameless with a CSS ::before gradient plus, chips themed, no hex."""
     for mode in ("system", "dark", "light"):
         css = _capture_css(mode)
         match = re.search(
@@ -161,6 +161,15 @@ def test_chat_input_attach_button_is_plain_plus_and_removed_rules_absent() -> No
         assert "background-color: transparent" in block
         assert "box-shadow: none" in block
         assert "outline: none" in block
+
+        before_match = re.search(
+            r'\[data-testid="stChatInputFileUploadButton"\] button::before\s*\{([^}]+)\}',
+            css,
+        )
+        assert before_match is not None
+        before_block = before_match.group(1)
+        assert "linear-gradient(currentColor, currentColor)" in before_block
+        assert "background-size: 16px 2px, 2px 16px" in before_block
 
         assert '[data-testid="stChatInput"] [data-testid="stFileChip"]' in css
         assert ".pi-input-hint" not in css
