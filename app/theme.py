@@ -161,16 +161,12 @@ def _build_root_theme_block(resolved: str) -> str:
         }}"""
 
 
-HUGEICONS_CSS_URL = "/app/static/hugeicons/hgi-stroke-rounded.css"
-
-
 def apply_theme(mode: str = "system") -> str:
-    """Inject Hugeicons stylesheet, CSS variables, and component styles for a theme mode."""
+    """Inject CSS variables and component styles for 'system', 'dark', or 'light' mode."""
     resolved = normalize_theme_mode(mode)
     root_block = _build_root_theme_block(resolved)
 
     css = f"""
-        <link rel="stylesheet" href="{HUGEICONS_CSS_URL}" />
         <style>
 {root_block}
 
@@ -351,9 +347,6 @@ def apply_theme(mode: str = "system") -> str:
             border-color: var(--border);
         }}
         .pi-sidebar-brand {{
-            display: inline-flex;
-            align-items: center;
-            gap: 0.42rem;
             font-family: Georgia, "Times New Roman", serif;
             font-size: 1.32rem;
             font-weight: 600;
@@ -361,27 +354,9 @@ def apply_theme(mode: str = "system") -> str:
             color: var(--text);
             margin-bottom: 0.15rem;
         }}
-        .pi-sidebar-brand-icon {{
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.2rem;
-            line-height: 1;
+        .pi-sidebar-brand span {{
             color: var(--accent);
-            border: none;
-            background: transparent;
-            padding: 0;
-            margin: 0;
-            flex-shrink: 0;
-        }}
-        .pi-sidebar-brand-icon .hgi {{
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: inherit;
-            line-height: 1;
-            color: var(--accent);
-            font-style: normal;
+            fill: currentColor;
         }}
         .pi-sidebar-tagline {{
             font-size: 0.82rem;
@@ -1044,29 +1019,11 @@ def apply_theme(mode: str = "system") -> str:
             animation: piFadeRise 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }}
         .pi-welcome-mark {{
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
             font-size: 2rem;
-            line-height: 1;
             color: var(--accent);
-            border: none;
-            background: transparent;
-            padding: 0;
-            margin: 0 auto 0.45rem auto;
-        }}
-        .pi-welcome-mark .hgi {{
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: inherit;
+            fill: currentColor;
+            margin-bottom: 0.45rem;
             line-height: 1;
-            color: var(--accent);
-            font-style: normal;
-        }}
-        :where(.pi-sidebar-brand-icon, .pi-welcome-mark) .hgi-ai-innovation-01::before {{
-            content: "\\2726";
-            font-style: normal;
         }}
         .pi-welcome-title {{
             font-family: Georgia, "Times New Roman", serif;

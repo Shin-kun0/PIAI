@@ -308,10 +308,7 @@ def _render_sidebar() -> tuple[str, str]:
     """Render sidebar controls and return (model, repo_url)."""
     with st.sidebar:
         st.markdown(
-            '<div class="pi-sidebar-brand">'
-            '<span class="pi-sidebar-brand-icon" aria-hidden="true">'
-            '<i class="hgi hgi-stroke hgi-rounded hgi-ai-innovation-01"></i>'
-            "</span> Prompt Improver</div>"
+            '<div class="pi-sidebar-brand"><span>✦</span> Prompt Improver</div>'
             '<div class="pi-sidebar-tagline">PIAI · Local &amp; OpenAI-compatible</div>',
             unsafe_allow_html=True,
         )
@@ -510,7 +507,7 @@ def _render_welcome(model: str) -> None:
     st.markdown(
         f"""
         <div class="pi-welcome">
-            <div class="pi-welcome-mark" aria-hidden="true"><i class="hgi hgi-stroke hgi-rounded hgi-ai-innovation-01"></i></div>
+            <div class="pi-welcome-mark" aria-hidden="true">✦</div>
             <div class="pi-welcome-title">{welcome_title}</div>
             <div class="pi-welcome-sub">{welcome_subtitle}</div>
             <div class="pi-pill-row" aria-label="Active configuration">
