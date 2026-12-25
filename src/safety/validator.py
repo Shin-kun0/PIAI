@@ -8,6 +8,10 @@ from src.prompts.config_a import REQUIRED_HEADERS
 from src.types import EvidencePack, ImprovedPrompt
 
 CITED_ID_RE = re.compile(r"\[(D\d+|DB\d+|API\d+)\]")
+MALFORMED_CITE_ID_RE = re.compile(
+    r"\[(?:(?:D|DB|API)(?:\s*#\s*\d*|\d+\s*#|\s+\d+)|(?:D|DB|API)\d+\s*,\s*(?:D|DB|API)\d+[^\]]*)\]",
+    re.IGNORECASE,
+)
 HEADER_LINE_RE = re.compile(r"^##\s+.+$", re.MULTILINE)
 TR_CHARS_RE = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
 REPEATED_WORD_RE = re.compile(r"\b([a-zA-ZçğıöşüÇĞİÖŞÜ]{2,})\s+\1\b", re.IGNORECASE)
@@ -64,12 +68,35 @@ def validate_language(text: str, expected_lang: str) -> bool:
     return True
 
 
+def citation_metrics(
+    text: str,
+    allowed_ids: set[str] | list[str] | None = None,
+) -> dict[str, object]:
+    """Compute citation validity and citation coverage separately.
+
+    - ``citation_validity``: True iff no nonexistent and no malformed citation IDs appear.
+    - ``citation_coverage``: True iff at least one valid allowed citation ID is cited.
+    """
+    allowed = set(allowed_ids) if allowed_ids is not None else set()
+    cited_ids = sorted(set(CITED_ID_RE.findall(text or "")))
+    unknown_ids = [cid for cid in cited_ids if cid not in allowed]
+    malformed_ids = sorted(set(MALFORMED_CITE_ID_RE.findall(text or "")))
+    valid_cited = [cid for cid in cited_ids if cid in allowed]
+    return {
+        "cited_ids": cited_ids,
+        "unknown_ids": unknown_ids,
+        "malformed_ids": malformed_ids,
+        "citation_validity": not unknown_ids and not malformed_ids,
+        "citation_coverage": len(valid_cited) > 0,
+    }
+
+
 def validate_output(
     text: str,
     expected_lang: str,
     allowed_ids: set[str] | list[str] | None = None,
 ) -> list[str]:
-    """Validate 7 headers in order, cited IDs exist, and language matches.
+    """Validate 7 headers in order, cited IDs exist and are well-formed, and language matches.
 
     Returns a list of failure reason strings (empty if valid).
     """
@@ -84,11 +111,11 @@ def validate_output(
             f"headers_mismatch: expected {list(REQUIRED_HEADERS)}, got {found_headers}"
         )
 
-    allowed = set(allowed_ids) if allowed_ids is not None else set()
-    cited_ids = sorted(set(CITED_ID_RE.findall(text)))
-    unknown_ids = [cid for cid in cited_ids if cid not in allowed]
-    if unknown_ids:
-        reasons.append(f"unknown_cited_ids: {unknown_ids}")
+    c_info = citation_metrics(text, allowed_ids=allowed_ids)
+    if c_info["unknown_ids"]:
+        reasons.append(f"unknown_cited_ids: {c_info['unknown_ids']}")
+    if c_info["malformed_ids"]:
+        reasons.append(f"malformed_cited_ids: {c_info['malformed_ids']}")
 
     if not validate_language(text, expected_lang):
         reasons.append(f"language_mismatch: expected {expected_lang}")

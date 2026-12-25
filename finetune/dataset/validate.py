@@ -18,7 +18,9 @@ if str(REPO_ROOT) not in sys.path:
 from src.safety.validator import (
     BARE_API_ID_RE,
     LEAKED_META_TERMS,
+    MALFORMED_CITE_ID_RE,
     REPEATED_WORD_RE,
+    citation_metrics,
     validate_output,
 )
 
