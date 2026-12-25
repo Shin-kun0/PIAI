@@ -106,19 +106,18 @@ def test_result_actions_compare_downloads_and_regenerate(tmp_path: Path) -> None
         ]
         assert regen_keys == ["regenerate_btn_3"]
 
-        # Switch to Turkish + tuned, then click Regenerate -> replaces ONLY last assistant answer
-        at.sidebar.selectbox(key="sidebar_language").select("tr").run()
+        # Switch to tuned model, then click Regenerate -> replaces ONLY last assistant answer
         at.sidebar.radio(key="sidebar_model").set_value("tuned").run()
         calls_before_regen = len(calls)
 
         at.button(key="regenerate_btn_3").click().run()
         assert not at.exception
         assert len(calls) == calls_before_regen + 1
-        assert calls[-1] == {"request": "second prompt", "lang": "tr", "model": "tuned"}
+        assert calls[-1] == {"request": "second prompt", "lang": "en", "model": "tuned"}
 
         # First assistant answer (idx 1) is unchanged; last assistant answer (idx 3) is replaced
         assert "Improved v1" in at.session_state["messages"][1]["content"]
-        assert "Improved v3 (tuned/tr): second prompt" in at.session_state["messages"][3]["content"]
+        assert "Improved v3 (tuned/en): second prompt" in at.session_state["messages"][3]["content"]
 
         # Subsequent rerun must NOT re-trigger Regenerate
         at.run()

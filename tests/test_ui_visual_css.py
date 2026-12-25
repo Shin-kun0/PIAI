@@ -58,9 +58,12 @@ def test_light_css_contains_required_widget_selectors_and_no_hardcoded_hex() -> 
         '[role="option"]',
         'label[data-testid="stRadioOption"]',
         '[data-testid="stButtonGroup"] button[data-variant="segmented_control"]',
+        '.st-key-pi_theme_switcher',
+        '[data-testid="stAppDeployButton"]',
         '[data-testid="stChatInput"] > div',
         '[data-testid="stChatInput"] > div:focus-within',
         '[data-testid="stChatInputTextArea"]',
+        '[data-testid="stChatInputFileUploadButton"] button',
         '[class*="st-key-example_card_"] button',
         "--accent-soft:",
         "--border-strong:",
@@ -211,11 +214,11 @@ def test_lavender_palette_contrast_ratios_pass_wcag_aa_in_both_themes() -> None:
 
 
 def test_apptest_loads_in_both_themes_and_example_cards_submit_once(tmp_path: Path) -> None:
-    """App loads cleanly in dark and light modes, and clicking an example card calls backend once."""
+    """App loads cleanly in system/dark/light modes, and clicking an example card calls backend once."""
     chats_file = tmp_path / "chats.json"
     prefs_file = tmp_path / "prefs.json"
 
-    for mode in ("dark", "light"):
+    for mode in ("system", "dark", "light"):
         calls: list[str] = []
 
         def fake_run_improver(

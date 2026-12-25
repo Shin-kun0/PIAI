@@ -276,12 +276,12 @@ def apply_theme(mode: str = "system") -> str:
             color: inherit !important;
             margin: 0 !important;
         }}
-        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"]:not([data-selected="true"]):hover {{
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"]:not([data-selected]):hover {{
             background-color: var(--surface-hover) !important;
             color: var(--text) !important;
         }}
-        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"],
-        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"]:hover {{
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected],
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected]:hover {{
             background-color: var(--accent) !important;
             color: var(--on-accent) !important;
         }}
@@ -924,6 +924,27 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stChatInputSubmitButton"]:disabled svg,
         [data-testid="stChatInputSubmitButton"]:disabled span {{
             color: var(--muted) !important;
+        }}
+        [data-testid="stChatInputFileUploadButton"] button {{
+            background-color: transparent !important;
+            color: var(--muted) !important;
+            border: none !important;
+            outline: none !important;
+            box-shadow: none !important;
+            border-radius: var(--radius-input) !important;
+            transition: color var(--transition), background-color var(--transition);
+        }}
+        [data-testid="stChatInputFileUploadButton"] button:hover:not(:disabled) {{
+            color: var(--accent) !important;
+            background-color: var(--surface-hover) !important;
+        }}
+        [data-testid="stChatInputFileUploadButton"] button:focus-visible {{
+            outline: 2px solid var(--accent) !important;
+            outline-offset: 2px !important;
+        }}
+        [data-testid="stChatInputFileUploadButton"] button svg {{
+            color: inherit !important;
+            fill: currentColor !important;
         }}
 
         /* Welcome entrance animation */
