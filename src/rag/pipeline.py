@@ -10,14 +10,16 @@ from src.prompts import config_a, config_b
 from src.rag.evidence import build_evidence_pack
 from src.retrieval.retrieve import retrieve as default_retrieve
 from src.safety.validator import parse_improved_prompt, validate_output
-from src.sources.github_client import fetch_repo_context as default_fetch_repo_context
+from src.sources.github_client import (
+    fetch_repo_context as default_fetch_repo_context,
+    parse_github_repo,
+)
 from src.sources.sqlite_store import query_patterns as default_query_patterns
 from src.types import Chunk, ImprovedPrompt, PatternRecord, RepoContext
 
 logger = logging.getLogger(__name__)
 
 _TR_HINT_RE = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
-_GITHUB_URL_RE = re.compile(r"(?:https?://github\.com/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 _CODING_KEYWORDS = {
     "code", "python", "function", "class", "api", "bug", "test", "pytest", "sql",
     "refactor", "endpoint", "git", "repo", "kod", "fonksiyon", "hata", "testleri",
@@ -64,12 +66,7 @@ def route_task_type(request: str) -> str:
 
 def parse_repo_url(repo_url: str | None) -> tuple[str, str] | None:
     """Extract (owner, repo) from a GitHub URL or 'owner/repo' string."""
-    if not repo_url or not repo_url.strip():
-        return None
-    match = _GITHUB_URL_RE.match(repo_url.strip())
-    if not match:
-        return None
-    return match.group(1), match.group(2)
+    return parse_github_repo(repo_url)
 
 
 def _call_llm_no_think(messages: list[dict[str, str]], model: str) -> str:
@@ -95,6 +92,7 @@ def improve_prompt(
     repo_url: str | None = None,
     model: str = "base",
     *,
+    github_repo: str | None = None,
     prompt_config: str = "b",
     k: int = 5,
     retrieve_fn: Callable[..., list[Chunk]] | None = None,
@@ -126,7 +124,7 @@ def improve_prompt(
     records = filter_technique_records(_query_patterns(task_type, effective_lang))
 
     repo_context: RepoContext | None = None
-    parsed_repo = parse_repo_url(repo_url)
+    parsed_repo = parse_repo_url(github_repo or repo_url)
     if parsed_repo is not None:
         owner, repo = parsed_repo
         repo_context = _fetch_repo(owner, repo)

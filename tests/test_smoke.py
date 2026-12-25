@@ -126,11 +126,35 @@ def test_improve_prompt_end_to_end_smoke() -> None:
         captured_outputs.append(_EN_MOCK_RESPONSE)
         return _EN_MOCK_RESPONSE
 
+    def mock_fetch_repo(owner: str, repo: str):
+        from src.types import RepoContext
+
+        if "private" in owner.lower() or "private" in repo.lower():
+            return RepoContext(
+                owner=owner,
+                repo=repo,
+                url=f"https://github.com/{owner}/{repo}",
+                fetched_at="2026-12-25T00:00:00Z",
+                error=f"GitHub API 404: repository '{owner}/{repo}' not found or private.",
+            )
+        return RepoContext(
+            owner=owner,
+            repo=repo,
+            description="Prompt Improver",
+            default_branch="main",
+            languages=["Python"],
+            key_files=["README.md", "src/rag/pipeline.py"],
+            url=f"https://github.com/{owner}/{repo}",
+            fetched_at="2026-12-25T00:00:00Z",
+            error=None,
+        )
+
     result = improve_prompt(
         "test",
         "en",
         repo_url="https://github.com/Shin-kun0/PIAI",
         retrieve_fn=_mock_retrieve,
+        fetch_repo_fn=mock_fetch_repo,
         llm_callable=mock_llm,
     )
 
@@ -164,6 +188,7 @@ def test_improve_prompt_end_to_end_smoke() -> None:
         "en",
         repo_url="https://github.com/acme/private-repo",
         retrieve_fn=_mock_retrieve,
+        fetch_repo_fn=mock_fetch_repo,
         llm_callable=lambda _m, _model: _EN_PRIVATE_MOCK_RESPONSE,
     )
     assert "D1" in private_result.evidence
