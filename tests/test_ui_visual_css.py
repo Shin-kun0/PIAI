@@ -292,3 +292,54 @@ def test_apptest_loads_in_both_themes_and_example_cards_submit_once(tmp_path: Pa
             assert not at.exception
             assert len(calls) == 1
             assert len(at.session_state["messages"]) == 2
+
+
+def test_hugeicons_brand_icon_markup_stylesheet_and_vendored_assets(tmp_path: Path) -> None:
+    """Verify vendored Hugeicons assets, single stylesheet injection, CSS vars, and AppTest markup."""
+    hugeicons_dir = _REPO_ROOT / "app" / "static" / "hugeicons"
+    css_file = hugeicons_dir / "hgi-stroke-rounded.css"
+    woff2_file = hugeicons_dir / "hgi-stroke-rounded.woff2"
+    assert css_file.is_file(), "Vendored hgi-stroke-rounded.css missing"
+    assert woff2_file.is_file(), "Vendored hgi-stroke-rounded.woff2 missing"
+    assert 0 < css_file.stat().st_size < 1_000_000
+    assert 0 < woff2_file.stat().st_size < 1_000_000
+
+    vendored_css = css_file.read_text(encoding="utf-8")
+    assert 'url("/app/static/hugeicons/hgi-stroke-rounded.woff2")' in vendored_css
+    assert ".hgi-ai-innovation-01:before" in vendored_css
+
+    config_toml = (_REPO_ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8")
+    assert "[server]" in config_toml
+    assert "enableStaticServing = true" in config_toml
+
+    link_tag = '<link rel="stylesheet" href="/app/static/hugeicons/hgi-stroke-rounded.css" />'
+    for mode in ("system", "dark", "light"):
+        css = _capture_css(mode)
+        assert css.count(link_tag) == 1
+        assert ".pi-sidebar-brand-icon" in css
+        assert ".pi-welcome-mark" in css
+        assert 'content: "\\2726";' in css
+        component_css = css.split("/* Component CSS */", 1)[1]
+        assert "color: var(--accent);" in component_css
+        assert not re.search(r"#[0-9A-Fa-f]{3,6}", component_css)
+
+    chats_file = tmp_path / "chats.json"
+    prefs_file = tmp_path / "prefs.json"
+    with (
+        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
+        patch("app.ui_prefs.DEFAULT_PREFS_FILE", prefs_file),
+    ):
+        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        assert not at.exception
+
+        expected_icon = '<i class="hgi hgi-stroke hgi-rounded hgi-ai-innovation-01"></i>'
+        sidebar_md = "\n".join(m.value for m in at.sidebar.markdown)
+        main_md = "\n".join(m.value for m in at.markdown)
+
+        assert (
+            f'<span class="pi-sidebar-brand-icon" aria-hidden="true">{expected_icon}</span>'
+            in sidebar_md
+        )
+        assert f'<div class="pi-welcome-mark" aria-hidden="true">{expected_icon}</div>' in main_md
+        assert main_md.count(link_tag) == 1
+

@@ -1,6 +1,9 @@
 [client]
 toolbarMode = "viewer"
 
+[server]
+enableStaticServing = true
+
 [theme]
 base = "dark"
 primaryColor = "#B9A7F7"
