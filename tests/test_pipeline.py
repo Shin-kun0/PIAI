@@ -27,7 +27,7 @@ The project requires structured input validation [D1] and explicit error handlin
 Implement a clean validation helper for incoming JSON payloads and add targeted unit tests.
 
 ## Constraints
-- Only cite facts present in the evidence pack [D1].
+- Only cite verified project facts [D1].
 - Keep the response concise and within the requested scope.
 
 ## Output format
@@ -51,7 +51,7 @@ Bu görev için sağlanan kanıtlar [D1] ve veritabanı şablonları [DB1] kulla
 Gelen verileri doğrulayan ve hata durumlarını açıkça raporlayan bir fonksiyon için kısa ve net testler yaz.
 
 ## Constraints
-- Yalnızca verilen kanıt paketindeki bilgileri kullan [D1].
+- Yalnızca verilen kaynaklardaki bilgileri kullan [D1].
 - Gereksiz detaylardan kaçın ve kapsam içinde kal.
 
 ## Output format

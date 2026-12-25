@@ -28,6 +28,20 @@ _ANALYSIS_KEYWORDS = {
 }
 
 
+def filter_technique_records(records: list[PatternRecord]) -> list[PatternRecord]:
+    """Exclude 'act as X' persona rows (lib-P*) from SQLite patterns; keep technique rows only."""
+    filtered: list[PatternRecord] = []
+    for rec in records:
+        rec_id = str(rec.id or "").strip()
+        if rec_id.lower().startswith("lib-p"):
+            continue
+        template_lower = str(rec.template or "").strip().lower()
+        if template_lower.startswith("act as "):
+            continue
+        filtered.append(rec)
+    return filtered
+
+
 def route_language(request: str, lang: str | None) -> str:
     """Normalize or infer language ('en' or 'tr')."""
     cleaned = (lang or "").strip().lower()
@@ -109,7 +123,7 @@ def improve_prompt(
     _llm = llm_callable or _call_llm_no_think
 
     chunks = _retrieve(request, k, effective_lang, session_id=session_id)
-    records = _query_patterns(task_type, effective_lang)
+    records = filter_technique_records(_query_patterns(task_type, effective_lang))
 
     repo_context: RepoContext | None = None
     parsed_repo = parse_repo_url(repo_url)
