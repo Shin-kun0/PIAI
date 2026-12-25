@@ -55,7 +55,6 @@ UI_COPY: dict[str, dict[str, object]] = {
         ),
         "examples_heading": "Try an example",
         "chat_placeholder": "Describe your task or paste a draft prompt…",
-        "input_hint": "Press Enter to send, Shift+Enter for a new line",
         "sources_label": "Sources",
         "sources_empty": (
             "No sources attached yet. Grounded citations (D#, DB#, API#) will appear "
@@ -498,13 +497,12 @@ def _render_assistant_actions(
 
 
 def _render_welcome(model: str) -> None:
-    """Render centered empty-state welcome hero, status pills, and 2x2 example cards."""
+    """Render centered empty-state welcome hero, model pill, and 2x2 example cards."""
     copy = UI_COPY["en"]
     model_label = escape(MODEL_OPTIONS[model])
     welcome_title = escape(str(copy["welcome_title"]))
     welcome_subtitle = escape(str(copy["welcome_subtitle"]))
     examples_heading = escape(str(copy["examples_heading"]))
-    input_hint = escape(str(copy["input_hint"]))
 
     st.markdown(
         f"""
@@ -516,10 +514,6 @@ def _render_welcome(model: str) -> None:
                 <span class="pi-pill">
                     <span class="pi-pill-dot pi-pill-dot--model" aria-hidden="true"></span>
                     {model_label}
-                </span>
-                <span class="pi-pill">
-                    <span class="pi-pill-dot pi-pill-dot--lang" aria-hidden="true"></span>
-                    Language: auto-detect
                 </span>
             </div>
         </div>
@@ -546,11 +540,6 @@ def _render_welcome(model: str) -> None:
                         on_click=_queue_example_prompt,
                         args=(card["prompt"],),
                     )
-
-    st.markdown(
-        f'<div class="pi-input-hint">{input_hint}</div>',
-        unsafe_allow_html=True,
-    )
 
 
 def _persist_active_chat(lang: str, model: str) -> None:

@@ -119,10 +119,13 @@ def test_apptest_auto_detects_language_and_has_no_sidebar_language_or_uploader(
         at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
         assert not at.exception
 
-        # No Language selectbox and no sidebar file uploader
+        # No Language selectbox, no sidebar file uploader, no language pill, no keyboard hint
         assert len(at.sidebar.selectbox) == 0
         assert len(at.sidebar.get("file_uploader")) == 0
-        assert any("Language: auto-detect" in m.value for m in at.markdown)
+        assert not any("Language: auto-detect" in m.value for m in at.markdown)
+        assert not any("Press Enter to send" in m.value for m in at.markdown)
+        assert not any("pi-input-hint" in m.value for m in at.markdown)
+        assert any("pi-pill-dot--model" in m.value for m in at.markdown)
 
         # Typed Turkish prompt -> detected 'tr'
         at.chat_input(key="chat_prompt_input").set_value(

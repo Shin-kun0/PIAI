@@ -145,6 +145,31 @@ def test_chat_input_textarea_disables_outline_and_box_shadow() -> None:
     assert "background-color: transparent" in block
 
 
+def test_chat_input_attach_button_is_plain_plus_and_removed_rules_absent() -> None:
+    """Attach button is frameless (no border/bg/shadow), chips themed, hint and lang dot removed."""
+    for mode in ("system", "dark", "light"):
+        css = _capture_css(mode)
+        match = re.search(
+            r'^\s*\[data-testid="stChatInputFileUploadButton"\],[^{]*\{([^}]+)\}',
+            css,
+            flags=re.MULTILINE,
+        )
+        assert match is not None
+        block = match.group(1)
+        assert "border: none" in block
+        assert "background: transparent" in block
+        assert "background-color: transparent" in block
+        assert "box-shadow: none" in block
+        assert "outline: none" in block
+
+        assert '[data-testid="stChatInput"] [data-testid="stFileChip"]' in css
+        assert ".pi-input-hint" not in css
+        assert ".pi-pill-dot--lang" not in css
+
+        component_css = css.split("/* Component CSS */", 1)[1]
+        assert not re.search(r"#[0-9A-Fa-f]{3,6}", component_css)
+
+
 def test_no_coral_or_orange_remains_in_app_or_streamlit_config() -> None:
     """No leftover coral/orange hexes or color names exist in app/ or .streamlit/."""
     forbidden = (
