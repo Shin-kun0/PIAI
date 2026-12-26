@@ -1,0 +1,243 @@
+"""Persistent local chat history store for Prompt Improver (PIAI).
+
+Pure Python module (no Streamlit dependency). Stores sanitized chat transcripts
+in JSON using atomic file writes and recovers safely from corrupt files.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import tempfile
+from typing import Any
+import uuid
+
+SCHEMA_VERSION = 1
+MAX_CHATS = 50
+MAX_MESSAGE_CHARS = 20000
+TITLE_MAX_CHARS = 40
+
+DEFAULT_HISTORY_DIR = Path(__file__).resolve().parent / ".chat_history"
+DEFAULT_CHATS_FILE = DEFAULT_HISTORY_DIR / "chats.json"
+
+
+def _utc_now_iso() -> str:
+    """Return current UTC timestamp in ISO-8601 format."""
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _resolve_path(path: Path | None) -> Path:
+    """Resolve the chats.json target path."""
+    return Path(path) if path is not None else DEFAULT_CHATS_FILE
+
+
+def make_title(text: str) -> str:
+    """Build a short chat title from the first 40 chars of text, or 'Untitled chat'."""
+    normalized = " ".join((text or "").split())
+    if not normalized:
+        return "Untitled chat"
+    return normalized[:TITLE_MAX_CHARS]
+
+
+def _sanitize_messages(messages: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Keep only role and capped content; never persist secrets or file bytes."""
+    cleaned: list[dict[str, str]] = []
+    for msg in messages:
+        if not isinstance(msg, dict):
+            continue
+        role = str(msg.get("role") or "").strip()
+        content = msg.get("content")
+        if role not in ("user", "assistant") or content is None:
+            continue
+        text = str(content)
+        if not text.strip():
+            continue
+        cleaned.append(
+            {
+                "role": role,
+                "content": text[:MAX_MESSAGE_CHARS],
+            }
+        )
+    return cleaned
+
+
+def _atomic_write_json(target: Path, payload: dict[str, Any]) -> None:
+    """Atomically write JSON to target via a temporary file and os.replace."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=target.parent,
+            prefix=".chats_",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            json.dump(payload, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
+
+
+def _quarantine_corrupt_file(target: Path) -> None:
+    """Rename a corrupt chats file to chats.corrupt.<timestamp>.json."""
+    if not target.exists():
+        return
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    backup = target.with_name(f"chats.corrupt.{stamp}.json")
+    counter = 1
+    while backup.exists():
+        backup = target.with_name(f"chats.corrupt.{stamp}.{counter}.json")
+        counter += 1
+    os.replace(target, backup)
+
+
+def _is_valid_store_payload(data: Any) -> bool:
+    """Check whether loaded JSON matches the expected v1 chat history schema."""
+    if not isinstance(data, dict):
+        return False
+    if data.get("version") != SCHEMA_VERSION:
+        return False
+    chats = data.get("chats")
+    if not isinstance(chats, list):
+        return False
+    for item in chats:
+        if not isinstance(item, dict):
+            return False
+        if not isinstance(item.get("id"), str) or not item["id"].strip():
+            return False
+        if not isinstance(item.get("messages"), list):
+            return False
+    return True
+
+
+def load_chats(path: Path | None = None) -> list[dict[str, Any]]:
+    """Load saved chats sorted newest-first; quarantine corrupt files and return []."""
+    target = _resolve_path(path)
+    if not target.exists():
+        return []
+
+    try:
+        raw = target.read_text(encoding="utf-8")
+        data = json.loads(raw)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        _quarantine_corrupt_file(target)
+        return []
+
+    if not _is_valid_store_payload(data):
+        _quarantine_corrupt_file(target)
+        return []
+
+    normalized: list[dict[str, Any]] = []
+    for item in data["chats"]:
+        msgs = _sanitize_messages(item.get("messages", []))
+        if not msgs:
+            continue
+        first_user = next(
+            (m["content"] for m in msgs if m["role"] == "user"),
+            msgs[0]["content"],
+        )
+        created_at = str(item.get("created_at") or _utc_now_iso())
+        updated_at = str(item.get("updated_at") or created_at)
+        normalized.append(
+            {
+                "id": str(item["id"]),
+                "title": make_title(str(item.get("title") or first_user)),
+                "created_at": created_at,
+                "updated_at": updated_at,
+                "model": str(item.get("model") or "base"),
+                "language": str(item.get("language") or "en"),
+                "messages": msgs,
+            }
+        )
+
+    normalized.sort(key=lambda c: c.get("updated_at", ""), reverse=True)
+    return normalized[:MAX_CHATS]
+
+
+def save_chat(chat: dict[str, Any], path: Path | None = None) -> dict[str, Any] | None:
+    """Save or update a chat entry atomically, capping at 50 chats.
+
+    Returns None without writing if the chat has no non-empty messages.
+    """
+    target = _resolve_path(path)
+    msgs = _sanitize_messages(list(chat.get("messages") or []))
+    if not msgs:
+        return None
+
+    existing = load_chats(target)
+    chat_id = str(chat.get("id") or "").strip() or uuid.uuid4().hex[:12]
+
+    prior = next((c for c in existing if c["id"] == chat_id), None)
+    now_iso = _utc_now_iso()
+    created_at = str(chat.get("created_at") or (prior["created_at"] if prior else now_iso))
+    updated_at = str(chat.get("updated_at") or now_iso)
+
+    first_user = next((m["content"] for m in msgs if m["role"] == "user"), msgs[0]["content"])
+    raw_title = str(chat.get("title") or "").strip()
+    title = make_title(raw_title or first_user)
+
+    record: dict[str, Any] = {
+        "id": chat_id,
+        "title": title,
+        "created_at": created_at,
+        "updated_at": updated_at,
+        "model": str(chat.get("model") or "base"),
+        "language": str(chat.get("language") or "en"),
+        "messages": msgs,
+    }
+
+    remaining = [c for c in existing if c["id"] != chat_id]
+    updated_list = [record, *remaining]
+    updated_list.sort(key=lambda c: c.get("updated_at", ""), reverse=True)
+    updated_list = updated_list[:MAX_CHATS]
+
+    _atomic_write_json(
+        target,
+        {
+            "version": SCHEMA_VERSION,
+            "chats": updated_list,
+        },
+    )
+    return record
+
+
+def get_chat(chat_id: str, path: Path | None = None) -> dict[str, Any] | None:
+    """Return a single saved chat by ID, or None if not found."""
+    if not chat_id:
+        return None
+    for chat in load_chats(path):
+        if chat["id"] == chat_id:
+            return chat
+    return None
+
+
+def delete_chat(chat_id: str, path: Path | None = None) -> bool:
+    """Delete a saved chat by ID atomically. Returns True if removed."""
+    if not chat_id:
+        return False
+    target = _resolve_path(path)
+    existing = load_chats(target)
+    filtered = [c for c in existing if c["id"] != chat_id]
+    if len(filtered) == len(existing):
+        return False
+    _atomic_write_json(
+        target,
+        {
+            "version": SCHEMA_VERSION,
+            "chats": filtered,
+        },
+    )
+    return True
