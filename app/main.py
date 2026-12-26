@@ -775,7 +775,7 @@ def _render_account_page() -> None:
         tab_login, tab_signup = st.tabs(["Log in", "Sign up"])
 
         with tab_login:
-            with st.form("login_form", border=False):
+            with st.form("login_form", border=False, enter_to_submit=False):
                 login_user = st.text_input(
                     "Username",
                     key="login_username",
@@ -804,7 +804,7 @@ def _render_account_page() -> None:
                         st.rerun()
 
         with tab_signup:
-            with st.form("signup_form", border=False):
+            with st.form("signup_form", border=False, enter_to_submit=False):
                 signup_user = st.text_input(
                     "Username",
                     key="signup_username",

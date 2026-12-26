@@ -1115,6 +1115,11 @@ def apply_theme(mode: str = "system") -> str:
             color: var(--text) !important;
         }}
 
+        /* Hide Streamlit's "Press Enter to submit form" / "Press Ctrl+Enter to apply" input hint pills */
+        [data-testid="InputInstructions"] {{
+            display: none !important;
+        }}
+
         /* Login / Sign up template card */
         .st-key-pi_auth_card {{
             max-width: 440px;
