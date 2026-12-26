@@ -9,6 +9,7 @@ from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 
 from app.backend import ImproverResponse
+from app.chat_composer import ComposerResult
 from app.history_store import (
     MAX_CHATS,
     MAX_MESSAGE_CHARS,
@@ -126,48 +127,60 @@ def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> No
     def fake_run_improver(
         request: str,
         lang: str = "en",
-        model: str = "base",
+        *,
+        thinking: bool = False,
+        web_search: bool = False,
         uploads: object = None,
         repo_url: str | None = None,
+        model: str = "tuned",
     ) -> ImproverResponse:
         return ImproverResponse(
             stream=iter([f"Improved ({model}/{lang}): {request}"]),
             sources=[],
-            model_id=model,
+            warnings=[],
+            model_id="piai-tuned",
             lang=lang,
         )
+
+    composer_queue: list[ComposerResult] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        if composer_queue:
+            return composer_queue.pop(0)
+        return ComposerResult(submitted=False)
 
     with (
         patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
         patch("app.backend.run_improver", side_effect=fake_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
     ):
         at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
         assert not at.exception
 
-        # Submit a Turkish prompt under tuned model -> auto-detects 'tr' and saves
-        at.sidebar.radio(key="sidebar_model").set_value("tuned").run()
-        at.chat_input(key="chat_prompt_input").set_value(
-            "bana güzel bir ejderha hikayesi yaz"
-        ).run()
+        # Submit a Turkish prompt -> uses default tuned model, auto-detects 'tr', and saves
+        assert len(at.sidebar.radio) == 0
+        composer_queue.append(
+            ComposerResult(text="bana güzel bir ejderha hikayesi yaz", submitted=True)
+        )
+        at.run()
         assert not at.exception
 
         saved = load_chats(path=chats_file)
         assert len(saved) == 1
         chat_id = saved[0]["id"]
-        assert saved[0]["model"] == "tuned"
+        assert saved[0]["model"] == "piai-v2"
         assert saved[0]["language"] == "tr"
 
-        # Start a new chat and switch back to base
+        # Start a new chat
         at.button(key="new_chat_button").click().run()
-        at.sidebar.radio(key="sidebar_model").set_value("base").run()
         assert at.session_state["messages"] == []
 
-        # Reload saved chat from sidebar Recent chats -> restores messages and model (no language widget)
+        # Reload saved chat from sidebar Recent chats -> restores messages (no model/language widgets)
         at.button(key=f"history_select_{chat_id}").click().run()
         assert not at.exception
         assert len(at.session_state["messages"]) == 2
         assert len(at.sidebar.selectbox) == 0
-        assert at.sidebar.radio(key="sidebar_model").value == "tuned"
+        assert len(at.sidebar.radio) == 0
 
         # Two-click delete confirmation
         at.button(key=f"history_delete_{chat_id}").click().run()

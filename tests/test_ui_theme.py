@@ -94,15 +94,19 @@ def test_app_welcome_cards_submit_once_and_reset_on_new_chat() -> None:
     def fake_run_improver(
         request: str,
         lang: str = "en",
-        model: str = "base",
+        *,
+        thinking: bool = False,
+        web_search: bool = False,
         uploads: object = None,
         repo_url: str | None = None,
+        model: str = "tuned",
     ) -> ImproverResponse:
         calls.append(
             {
                 "request": request,
                 "lang": lang,
-                "model": model,
+                "thinking": thinking,
+                "web_search": web_search,
                 "uploads": uploads,
                 "repo_url": repo_url,
             }
@@ -110,7 +114,8 @@ def test_app_welcome_cards_submit_once_and_reset_on_new_chat() -> None:
         return ImproverResponse(
             stream=iter(["**Role**\nStoryteller\n\n", "**Task**\nWrite a vivid dragon story."]),
             sources=[],
-            model_id="qwen3.5:4b",
+            warnings=[],
+            model_id="piai-tuned",
             lang=lang,
         )
 
@@ -118,9 +123,11 @@ def test_app_welcome_cards_submit_once_and_reset_on_new_chat() -> None:
         at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
         assert not at.exception
 
-        # Sidebar has Model radio and no Language selectbox; top-right theme switcher exists
+        # Sidebar has no Model radio and no Language selectbox; Thinking & Web search default off
         assert len(at.sidebar.selectbox) == 0
-        assert len(at.sidebar.radio) == 1
+        assert len(at.sidebar.radio) == 0
+        assert at.session_state["toggle_thinking"] is False
+        assert at.session_state["toggle_web_search"] is False
         assert at.get_by_key("ui_theme_mode") is not None
 
         # All 4 example cards appear on empty chat

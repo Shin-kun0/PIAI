@@ -347,6 +347,9 @@ def apply_theme(mode: str = "system") -> str:
             border-color: var(--border);
         }}
         .pi-sidebar-brand {{
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
             font-family: Georgia, "Times New Roman", serif;
             font-size: 1.32rem;
             font-weight: 600;
@@ -355,6 +358,8 @@ def apply_theme(mode: str = "system") -> str:
             margin-bottom: 0.15rem;
         }}
         .pi-sidebar-brand span {{
+            display: inline-flex;
+            align-items: center;
             color: var(--accent);
             fill: currentColor;
         }}
@@ -858,10 +863,19 @@ def apply_theme(mode: str = "system") -> str:
             box-shadow: var(--popover-shadow) !important;
         }}
 
-        /* Bottom chat input: single outer border + focus ring, no inner textarea outline */
+        /* Bottom chat input & unified composer: allow floating + menu to overflow cleanly */
         [data-testid="stBottom"],
-        [data-testid="stBottom"] > div {{
+        [data-testid="stBottom"] > div,
+        [data-testid="stBottomBlockContainer"],
+        .st-key-chat_composer,
+        .st-key-chat_composer > div {{
             background-color: var(--bg) !important;
+            overflow: visible !important;
+        }}
+        .st-key-chat_composer {{
+            max-width: 760px;
+            margin: 0 auto;
+            width: 100%;
         }}
         [data-testid="stChatInput"] {{
             max-width: 760px;
@@ -1019,7 +1033,10 @@ def apply_theme(mode: str = "system") -> str:
             animation: piFadeRise 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }}
         .pi-welcome-mark {{
-            font-size: 2rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.25rem;
             color: var(--accent);
             fill: currentColor;
             margin-bottom: 0.45rem;

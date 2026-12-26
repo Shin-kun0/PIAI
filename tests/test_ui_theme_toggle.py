@@ -150,15 +150,19 @@ def test_theme_switcher_keeps_chat_state_and_makes_zero_backend_calls(tmp_path: 
     def fake_run_improver(
         request: str,
         lang: str = "en",
-        model: str = "base",
+        *,
+        thinking: bool = False,
+        web_search: bool = False,
         uploads: object = None,
         repo_url: str | None = None,
+        model: str = "tuned",
     ) -> ImproverResponse:
         calls.append(request)
         return ImproverResponse(
             stream=iter([f"Improved: {request}"]),
             sources=[],
-            model_id=model,
+            warnings=[],
+            model_id="piai-tuned",
             lang=lang,
         )
 
@@ -179,7 +183,6 @@ def test_theme_switcher_keeps_chat_state_and_makes_zero_backend_calls(tmp_path: 
         assert len(switcher.options) == 3
 
         # Configure sidebar + create a chat message
-        at.sidebar.radio(key="sidebar_model").set_value("tuned").run()
         at.sidebar.text_input(key="sidebar_repo_url").set_value("https://github.com/acme/repo").run()
         at.button(key="example_card_0").click().run()
         assert len(calls) == 1
@@ -194,7 +197,6 @@ def test_theme_switcher_keeps_chat_state_and_makes_zero_backend_calls(tmp_path: 
             assert at.session_state["ui_theme_mode"] == next_mode
             assert at.session_state["messages"] == saved_messages
             assert at.session_state["active_chat_id"] == saved_chat_id
-            assert at.sidebar.radio(key="sidebar_model").value == "tuned"
             assert at.sidebar.text_input(key="sidebar_repo_url").value == "https://github.com/acme/repo"
             assert load_theme_pref(path=prefs_file) == next_mode
 

@@ -258,15 +258,19 @@ def test_apptest_loads_in_both_themes_and_example_cards_submit_once(tmp_path: Pa
         def fake_run_improver(
             request: str,
             lang: str = "en",
-            model: str = "base",
+            *,
+            thinking: bool = False,
+            web_search: bool = False,
             uploads: object = None,
             repo_url: str | None = None,
+            model: str = "tuned",
         ) -> ImproverResponse:
             calls.append(request)
             return ImproverResponse(
                 stream=iter([f"Improved ({mode}): {request}"]),
                 sources=[],
-                model_id=model,
+                warnings=[],
+                model_id="piai-tuned",
                 lang=lang,
             )
 

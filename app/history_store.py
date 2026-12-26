@@ -75,6 +75,30 @@ def _sanitize_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
             attachments = _sanitize_attachments(msg.get("attachments"))
             if attachments:
                 entry["attachments"] = attachments
+        elif role == "assistant":
+            raw_sources = msg.get("sources")
+            if isinstance(raw_sources, list):
+                clean_sources: list[dict[str, str]] = []
+                for src in raw_sources:
+                    if not isinstance(src, dict):
+                        continue
+                    title = str(src.get("title") or src.get("id") or "").strip()
+                    url = str(src.get("url") or "").strip()
+                    summary = str(src.get("summary") or "").strip()
+                    if title or url or summary:
+                        src_entry: dict[str, str] = {"title": title or url, "url": url}
+                        if summary:
+                            src_entry["summary"] = summary[:400]
+                        clean_sources.append(src_entry)
+                if clean_sources:
+                    entry["sources"] = clean_sources
+            raw_warnings = msg.get("warnings")
+            if isinstance(raw_warnings, list):
+                clean_warnings = [
+                    str(w).strip()[:400] for w in raw_warnings if str(w or "").strip()
+                ]
+                if clean_warnings:
+                    entry["warnings"] = clean_warnings
         cleaned.append(entry)
     return cleaned
 

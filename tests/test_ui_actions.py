@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 import streamlit as st
 
 from app.backend import ImproverResponse
+from app.chat_composer import ComposerResult
 from app.history_store import save_chat
 from app.main import _build_download_payload
 
@@ -23,22 +24,46 @@ def test_result_actions_compare_downloads_and_regenerate(tmp_path: Path) -> None
     def fake_run_improver(
         request: str,
         lang: str = "en",
-        model: str = "base",
+        *,
+        thinking: bool = False,
+        web_search: bool = False,
         uploads: object = None,
         repo_url: str | None = None,
+        model: str = "tuned",
     ) -> ImproverResponse:
         idx = len(calls) + 1
-        calls.append({"request": request, "lang": lang, "model": model})
+        calls.append(
+            {
+                "request": request,
+                "lang": lang,
+                "thinking": thinking,
+                "web_search": web_search,
+            }
+        )
         return ImproverResponse(
             stream=iter([f"Improved v{idx} ({model}/{lang}): {request} — café 🚀"]),
             sources=[],
-            model_id=f"model-{model}",
+            warnings=[],
+            model_id="piai-tuned",
             lang=lang,
+        )
+
+    composer_queue: list[ComposerResult] = []
+    composer_state = {"thinking": False, "web_search": False}
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        if composer_queue:
+            return composer_queue.pop(0)
+        return ComposerResult(
+            thinking=composer_state["thinking"],
+            web_search=composer_state["web_search"],
+            submitted=False,
         )
 
     with (
         patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
         patch("app.backend.run_improver", side_effect=fake_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
         patch.object(st, "download_button", wraps=st.download_button) as spy_dl,
     ):
         at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
@@ -49,8 +74,9 @@ def test_result_actions_compare_downloads_and_regenerate(tmp_path: Path) -> None
         assert not at.exception
         assert len(calls) == 1
 
-        # Second turn via chat input
-        at.chat_input(key="chat_prompt_input").set_value("second prompt").run()
+        # Second turn via unified chat composer
+        composer_queue.append(ComposerResult(text="second prompt", submitted=True))
+        at.run()
         assert not at.exception
         assert len(calls) == 2
 
@@ -78,7 +104,7 @@ def test_result_actions_compare_downloads_and_regenerate(tmp_path: Path) -> None
         assert dl_calls["download_txt_3"]["file_name"].startswith("piai_prompt_")
         assert dl_calls["download_txt_3"]["file_name"].endswith(".txt")
         assert dl_calls["download_md_3"]["data"] == (
-            "Improved v2 (base/en): second prompt — café 🚀".encode("utf-8")
+            "Improved v2 (tuned/en): second prompt — café 🚀".encode("utf-8")
         )
         assert dl_calls["download_txt_3"]["data"] == dl_calls["download_md_3"]["data"]
         payload_bytes, payload_name = _build_download_payload("café 🚀", "20261221_120000", "md")
@@ -106,14 +132,20 @@ def test_result_actions_compare_downloads_and_regenerate(tmp_path: Path) -> None
         ]
         assert regen_keys == ["regenerate_btn_3"]
 
-        # Switch to tuned model, then click Regenerate -> replaces ONLY last assistant answer
-        at.sidebar.radio(key="sidebar_model").set_value("tuned").run()
+        # Toggle Thinking on via composer state, then click Regenerate -> replaces ONLY last assistant answer
+        composer_state["thinking"] = True
+        at.run()
         calls_before_regen = len(calls)
 
         at.button(key="regenerate_btn_3").click().run()
         assert not at.exception
         assert len(calls) == calls_before_regen + 1
-        assert calls[-1] == {"request": "second prompt", "lang": "en", "model": "tuned"}
+        assert calls[-1] == {
+            "request": "second prompt",
+            "lang": "en",
+            "thinking": True,
+            "web_search": False,
+        }
 
         # First assistant answer (idx 1) is unchanged; last assistant answer (idx 3) is replaced
         assert "Improved v1" in at.session_state["messages"][1]["content"]
