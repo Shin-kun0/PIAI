@@ -428,10 +428,27 @@ def apply_theme(mode: str = "system") -> str:
             padding-bottom: 5.5rem;
         }}
 
-        /* Typography & captions */
+        /* Typography & captions (high-contrast in both light & dark modes) */
         .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp h6,
-        .stApp p, .stApp li, .stApp label {{
-            color: var(--text);
+        .stApp p, .stApp li, .stApp label, .stApp strong, .stApp em,
+        .stApp td, .stApp th, .stApp blockquote,
+        [data-testid="stMarkdownContainer"],
+        [data-testid="stMarkdownContainer"] p,
+        [data-testid="stMarkdownContainer"] li,
+        [data-testid="stMarkdownContainer"] h1,
+        [data-testid="stMarkdownContainer"] h2,
+        [data-testid="stMarkdownContainer"] h3,
+        [data-testid="stMarkdownContainer"] h4,
+        [data-testid="stMarkdownContainer"] strong,
+        [data-testid="stMarkdownContainer"] td,
+        [data-testid="stMarkdownContainer"] th,
+        [data-testid="stDialog"] [role="dialog"] h1,
+        [data-testid="stDialog"] [role="dialog"] h2,
+        [data-testid="stDialog"] [role="dialog"] h3,
+        [data-testid="stDialog"] [role="dialog"] p,
+        [data-testid="stDialog"] [role="dialog"] li,
+        [data-testid="stDialog"] [role="dialog"] label {{
+            color: var(--text) !important;
         }}
         [data-testid="stCaptionContainer"],
         [data-testid="stCaptionContainer"] p {{
@@ -1381,27 +1398,41 @@ def apply_theme(mode: str = "system") -> str:
             overflow: hidden !important;
         }}
 
-        /* Chat bubbles: user vs assistant distinction */
+        /* WhatsApp-style left/right chat bubbles with generous spacing */
         [data-testid="stChatMessage"] {{
-            padding: 1rem 1.15rem;
+            padding: 1rem 1.2rem;
             border-radius: var(--radius-card);
-            margin-bottom: 0.75rem;
+            margin-bottom: 1.25rem !important;
             border: 1px solid var(--border);
             background-color: var(--sidebar);
             line-height: 1.6;
         }}
         [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {{
-            background-color: var(--surface);
-            border-color: var(--border-strong);
+            margin-left: auto !important;
+            margin-right: 0 !important;
+            max-width: 78% !important;
+            width: fit-content !important;
+            background-color: var(--accent-soft) !important;
+            border-color: var(--border-strong) !important;
+            border-radius: 16px 16px 4px 16px !important;
         }}
         [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) {{
-            background-color: var(--sidebar);
-            border-color: var(--border);
-            border-left: 3px solid var(--accent);
+            margin-left: 0 !important;
+            margin-right: auto !important;
+            max-width: 88% !important;
+            background-color: var(--sidebar) !important;
+            border-color: var(--border) !important;
+            border-left: 3px solid var(--accent) !important;
+            border-radius: 16px 16px 16px 4px !important;
         }}
         [data-testid="stChatMessage"] p,
-        [data-testid="stChatMessage"] li {{
-            color: var(--text);
+        [data-testid="stChatMessage"] li,
+        [data-testid="stChatMessage"] h1,
+        [data-testid="stChatMessage"] h2,
+        [data-testid="stChatMessage"] h3,
+        [data-testid="stChatMessage"] strong,
+        [data-testid="stChatMessage"] em {{
+            color: var(--text) !important;
             line-height: 1.65;
         }}
 

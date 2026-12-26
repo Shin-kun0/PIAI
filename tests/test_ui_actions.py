@@ -348,3 +348,62 @@ def test_pure_greetings_en_tr_bypass_pipeline_and_preserve_prompt_panel(logged_i
         at.button(key="nav_prompt_button").click().run()
         assert len(at.code) == 1
         assert "Improved: Hi, help me write a Python script" in at.code[0].value
+
+
+def test_background_generation_survives_navigation_and_persists(logged_in_session) -> None:
+    """Background generation thread survives Account navigation and persists the reply on completion."""
+    import threading
+    from app.accounts_db import list_user_chats
+
+    gate = threading.Event()
+    started = threading.Event()
+
+    def slow_run_improver(request: str, lang: str = "en", **_kwargs: object) -> ImproverResponse:
+        started.set()
+        gate.wait(timeout=5.0)
+        return ImproverResponse(
+            stream=iter([f"Background improved: {request}"]),
+            sources=[],
+            warnings=[],
+            model_id="piai-v2",
+            lang=lang,
+        )
+
+    composer_queue: list[ComposerResult] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        return composer_queue.pop(0) if composer_queue else ComposerResult(submitted=False)
+
+    with (
+        patch("app.backend.run_improver", side_effect=slow_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
+    ):
+        at = logged_in_session.open_app()
+        assert not at.exception
+
+        # Start generation -> thread stays running beyond the 50ms grace join
+        composer_queue.append(ComposerResult(text="async task", submitted=True))
+        at.run()
+        assert not at.exception
+        assert started.wait(timeout=2.0)
+        assert at.session_state["active_job_id"] is not None
+        assert at.session_state["is_generating"] is True
+
+        # Navigate to Account mid-generation -> must NOT cancel or lose the job
+        at.button(key="nav_account_button").click().run()
+        assert not at.exception
+        assert at.session_state["active_page"] == "account"
+        assert at.session_state["active_job_id"] is not None
+
+        # Release the background worker and return to chat -> completed reply appears & persists
+        gate.set()
+        import time
+
+        time.sleep(0.1)
+        at.button(key="account_back_button").click().run()
+        assert not at.exception
+        assert at.session_state["active_job_id"] is None
+        assert at.session_state["is_generating"] is False
+        assert any("Background improved: async task" in m.value for m in at.markdown)
+        saved = list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)
+        assert len(saved) == 1

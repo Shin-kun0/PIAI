@@ -13,6 +13,7 @@ from html import escape
 from pathlib import Path
 import re
 import sys
+import threading
 import time
 import uuid
 
@@ -165,6 +166,8 @@ def _init_session_state() -> None:
         st.session_state.pending_regenerate_idx = None
     if "is_generating" not in st.session_state:
         st.session_state.is_generating = False
+    if "active_job_id" not in st.session_state:
+        st.session_state.active_job_id = None
     if "active_chat_id" not in st.session_state:
         st.session_state.active_chat_id = None
     if "active_chat_lang" not in st.session_state:
@@ -212,8 +215,18 @@ def _init_session_state() -> None:
             saved_theme = "system"
         st.session_state.ui_theme_mode = normalize_theme_mode(saved_theme)
 
-    # Clear any stale generating flag left behind by an interrupted rerun
-    if st.session_state.is_generating and st.session_state.pending_regenerate_idx is None:
+    # Sync generating flag with active background job (never leave stale lock)
+    active_job_id = st.session_state.get("active_job_id")
+    if active_job_id:
+        job = _get_generation_jobs().get(str(active_job_id))
+        if job is None:
+            st.session_state.active_job_id = None
+            st.session_state.is_generating = False
+        elif job.get("status") == "running":
+            st.session_state.is_generating = True
+        else:
+            st.session_state.is_generating = False
+    elif st.session_state.is_generating and st.session_state.pending_regenerate_idx is None:
         st.session_state.is_generating = False
 
     # Restore authenticated session across browser refreshes via browser cookie (or query_params fallback)
@@ -256,6 +269,7 @@ def _reset_chat() -> None:
     st.session_state.pending_example_prompt = None
     st.session_state.pending_regenerate_idx = None
     st.session_state.is_generating = False
+    st.session_state.active_job_id = None
     st.session_state.active_chat_id = None
     st.session_state.active_chat_lang = None
     st.session_state.selected_prompt_idx = None
@@ -396,10 +410,8 @@ def _reset_prompt_settings() -> None:
 
 
 def _open_page(page: str) -> None:
-    """Switch between 'chat', 'settings', and 'account' views."""
+    """Switch between 'chat', 'settings', and 'account' views without cancelling background jobs."""
     st.session_state.prompt_panel_open = False
-    st.session_state.is_generating = False
-    st.session_state.pending_regenerate_idx = None
     if page in ("chat", "settings", "account"):
         st.session_state.active_page = page
     else:
@@ -407,9 +419,7 @@ def _open_page(page: str) -> None:
 
 
 def _toggle_prompt_panel() -> None:
-    """Toggle the Generated Prompt header panel."""
-    st.session_state.is_generating = False
-    st.session_state.pending_regenerate_idx = None
+    """Toggle the Generated Prompt header panel without cancelling background jobs."""
     st.session_state.prompt_panel_open = not bool(st.session_state.get("prompt_panel_open", False))
 
 
@@ -570,7 +580,6 @@ def _render_theme_switcher() -> None:
                 key="nav_prompt_button",
                 type="primary" if is_prompt_open else "secondary",
                 help=_generated_prompt_tooltip(),
-                disabled=is_generating,
                 on_click=_toggle_prompt_panel,
             )
             st.button(
@@ -579,7 +588,6 @@ def _render_theme_switcher() -> None:
                 key="nav_account_button",
                 type="primary" if is_account else "secondary",
                 help=f"Account & Settings ({user.get('username', '')})",
-                disabled=is_generating,
                 on_click=_open_page,
                 args=("chat" if is_account else "account",),
             )
@@ -1203,6 +1211,69 @@ def _detect_pure_greeting(
     return None
 
 
+@st.cache_resource
+def _get_generation_jobs() -> dict[str, dict[str, object]]:
+    """Process-wide registry of background generation jobs that survive reruns/navigation."""
+    return {}
+
+
+@st.cache_resource
+def _get_generation_lock() -> threading.Lock:
+    """Lock protecting access to `_get_generation_jobs()`."""
+    return threading.Lock()
+
+
+def _consume_completed_job() -> bool:
+    """If the active background job has finished, apply its result to session_state and persist."""
+    job_id = st.session_state.get("active_job_id")
+    if not job_id:
+        return False
+    jobs = _get_generation_jobs()
+    lock = _get_generation_lock()
+    with lock:
+        job = jobs.get(str(job_id))
+        if job is None:
+            st.session_state.active_job_id = None
+            st.session_state.is_generating = False
+            return False
+        if job.get("status") == "running":
+            st.session_state.is_generating = True
+            return False
+        finished_job = jobs.pop(str(job_id), None)
+
+    st.session_state.active_job_id = None
+    st.session_state.is_generating = False
+    if not finished_job:
+        return False
+
+    result_msg = finished_job.get("result")
+    replace_idx = finished_job.get("replace_idx")
+    lang = str(finished_job.get("lang") or "en")
+    if isinstance(result_msg, dict):
+        if isinstance(replace_idx, int) and 0 <= replace_idx < len(st.session_state.messages):
+            st.session_state.messages[replace_idx] = result_msg
+            st.session_state.selected_prompt_idx = replace_idx
+        else:
+            st.session_state.messages.append(result_msg)
+            st.session_state.selected_prompt_idx = len(st.session_state.messages) - 1
+        if not result_msg.get("error"):
+            _persist_active_chat(lang=lang)
+    return True
+
+
+@st.fragment(run_every="0.5s")
+def _poll_active_generation() -> None:
+    """Poll the active background job every 0.5s, show 3-dot loader, and rerun app when done."""
+    job_id = st.session_state.get("active_job_id")
+    if not job_id:
+        return
+    job = _get_generation_jobs().get(str(job_id))
+    if job is None or job.get("status") != "running":
+        st.rerun(scope="app")
+        return
+    st.markdown(LOADING_DOTS_HTML, unsafe_allow_html=True)
+
+
 def _run_assistant_turn(
     prompt: str,
     thinking: bool,
@@ -1212,7 +1283,7 @@ def _run_assistant_turn(
     replace_idx: int | None = None,
     github_token: str = "",
 ) -> None:
-    """Detect language, run backend, record metadata, persist, and rerun."""
+    """Detect pure greetings instantly, else launch background generation job that survives reruns."""
     greeting = _detect_pure_greeting(prompt, uploads=uploads, repo_url=repo_url)
     if greeting is not None and replace_idx is None:
         greet_lang, greet_reply = greeting
@@ -1232,102 +1303,92 @@ def _run_assistant_turn(
         return
 
     lang = detect_language(prompt)
-    sources: list[dict[str, str]] = []
-    warnings: list[str] = []
-    t0 = time.perf_counter()
-    loader_slot = st.empty()
-    loader_slot.markdown(LOADING_DOTS_HTML, unsafe_allow_html=True)
-    try:
-        st.session_state.is_generating = True
-        current_settings = st.session_state.get("prompt_settings") or {}
+    current_settings = dict(st.session_state.get("prompt_settings") or {})
+    improver_kwargs: dict[str, object] = {
+        "request": prompt,
+        "lang": lang,
+        "thinking": thinking,
+        "web_search": web_search,
+        "personality": str(current_settings.get("personality") or ""),
+        "extra_constraints": str(current_settings.get("extra_constraints") or ""),
+        "reply_structure": str(current_settings.get("reply_structure") or ""),
+        "uploads": list(uploads) if uploads else None,
+        "repo_url": repo_url or None,
+    }
+    if github_token:
+        improver_kwargs["github_token"] = github_token
+
+    job_id = uuid.uuid4().hex
+    jobs = _get_generation_jobs()
+    lock = _get_generation_lock()
+    with lock:
+        jobs[job_id] = {
+            "status": "running",
+            "replace_idx": replace_idx,
+            "lang": lang,
+            "result": None,
+        }
+
+    st.session_state.active_job_id = job_id
+    st.session_state.is_generating = True
+
+    def _worker() -> None:
+        t0 = time.perf_counter()
         try:
-            improver_kwargs: dict[str, object] = {
-                "request": prompt,
-                "lang": lang,
-                "thinking": thinking,
-                "web_search": web_search,
-                "personality": str(current_settings.get("personality") or ""),
-                "extra_constraints": str(current_settings.get("extra_constraints") or ""),
-                "reply_structure": str(current_settings.get("reply_structure") or ""),
-                "uploads": uploads or None,
-                "repo_url": repo_url or None,
-            }
-            if github_token:
-                improver_kwargs["github_token"] = github_token
             response = run_improver(**improver_kwargs)
             sources = list(response.sources or [])
             warnings = list(response.warnings or [])
             assistant_text = "".join(response.stream).strip()
-        finally:
-            loader_slot.empty()
-        elapsed = time.perf_counter() - t0
-        if not assistant_text:
-            raise ImproverError(
-                f"Model `{response.model_id}` returned an empty response. Please try again."
-            )
+            elapsed = time.perf_counter() - t0
+            if not assistant_text:
+                raise ImproverError(
+                    f"Model `{response.model_id}` returned an empty response. Please try again."
+                )
+            msg: dict[str, object] = {
+                "role": "assistant",
+                "content": assistant_text,
+                "sources": sources,
+                "warnings": warnings,
+                "lang": lang,
+                "model": DEFAULT_MODEL,
+                "model_id": response.model_id,
+                "elapsed_seconds": elapsed,
+                "download_stamp": datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S"),
+            }
+        except ImproverError as exc:
+            msg = {
+                "role": "assistant",
+                "content": "",
+                "error": str(exc),
+                "sources": [],
+                "warnings": [],
+                "lang": lang,
+            }
+        except Exception:
+            msg = {
+                "role": "assistant",
+                "content": "",
+                "error": (
+                    "An unexpected error occurred while generating the response. "
+                    "Please verify the LLM server is running and try again."
+                ),
+                "sources": [],
+                "warnings": [],
+                "lang": lang,
+            }
+        with lock:
+            if job_id in jobs:
+                jobs[job_id]["result"] = msg
+                jobs[job_id]["status"] = "done"
 
-        assistant_msg: dict[str, object] = {
-            "role": "assistant",
-            "content": assistant_text,
-            "sources": sources,
-            "warnings": warnings,
-            "lang": lang,
-            "model": DEFAULT_MODEL,
-            "model_id": response.model_id,
-            "elapsed_seconds": elapsed,
-            "download_stamp": datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S"),
-        }
-        if replace_idx is not None and 0 <= replace_idx < len(st.session_state.messages):
-            st.session_state.messages[replace_idx] = assistant_msg
-            st.session_state.selected_prompt_idx = replace_idx
-        else:
-            st.session_state.messages.append(assistant_msg)
-            st.session_state.selected_prompt_idx = len(st.session_state.messages) - 1
-
-        st.session_state.is_generating = False
-        _persist_active_chat(lang=lang)
+    thread = threading.Thread(target=_worker, daemon=True)
+    thread.start()
+    # Short grace join so fast/mocked calls finish immediately without an extra poll cycle
+    thread.join(timeout=0.05)
+    if _consume_completed_job():
         st.rerun()
-    except ImproverError as exc:
-        st.session_state.is_generating = False
-        error_msg = str(exc)
-        with st.chat_message("assistant", avatar=str(_LOGO_PATH)):
-            st.error(error_msg)
-            _render_sources_panel(sources=[])
-        err_entry: dict[str, object] = {
-            "role": "assistant",
-            "content": "",
-            "error": error_msg,
-            "sources": [],
-            "warnings": [],
-            "lang": lang,
-        }
-        if replace_idx is not None and 0 <= replace_idx < len(st.session_state.messages):
-            st.session_state.messages[replace_idx] = err_entry
-        else:
-            st.session_state.messages.append(err_entry)
-    except Exception:
-        st.session_state.is_generating = False
-        error_msg = (
-            "An unexpected error occurred while generating the response. "
-            "Please verify the LLM server is running and try again."
-        )
-        with st.chat_message("assistant", avatar=str(_LOGO_PATH)):
-            st.error(error_msg)
-            _render_sources_panel(sources=[])
-        err_entry = {
-            "role": "assistant",
-            "content": "",
-            "error": error_msg,
-            "sources": [],
-            "warnings": [],
-            "lang": lang,
-        }
-        if replace_idx is not None and 0 <= replace_idx < len(st.session_state.messages):
-            st.session_state.messages[replace_idx] = err_entry
-        else:
-            st.session_state.messages.append(err_entry)
-    finally:
-        st.session_state.is_generating = False
+        return
+    st.rerun()
 
 
 def _submit_prompt(
@@ -1375,6 +1436,7 @@ def main() -> None:
         initial_sidebar_state="expanded",
     )
     _init_session_state()
+    _consume_completed_job()
     pending_cookie_js = st.session_state.pop("_pending_cookie_js", None)
     if pending_cookie_js:
         components.html(pending_cookie_js, height=0)
@@ -1471,6 +1533,9 @@ def main() -> None:
 
     if _render_chat_history():
         return
+
+    if st.session_state.get("active_job_id"):
+        _poll_active_generation()
 
     if st.session_state.get("prompt_panel_open"):
         latest_msg = messages[selected_idx] if selected_idx is not None else None
