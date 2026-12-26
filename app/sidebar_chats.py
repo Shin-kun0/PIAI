@@ -55,18 +55,41 @@ _CHATS_CSS = """\
   gap: 2px;
   width: 100%;
 }
-.pi-section-label {
+.pi-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-family: inherit;
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--st-text-color, #F1EFF8);
-  opacity: 0.55;
-  padding: 0.45rem 0.55rem 0.2rem;
+  opacity: 0.62;
+  padding: 0.42rem 0.5rem 0.22rem;
+  cursor: pointer;
   user-select: none;
+  text-align: left;
+  transition: opacity 140ms ease, background-color 140ms ease;
 }
-.pi-section-label:first-child {
-  padding-top: 0.1rem;
+.pi-section-toggle:first-child {
+  padding-top: 0.15rem;
+}
+.pi-section-toggle:hover {
+  opacity: 0.92;
+  background: color-mix(in srgb, var(--st-text-color, #F1EFF8) 6%, transparent);
+}
+.pi-section-chevron {
+  display: inline-flex;
+  align-items: center;
+  transition: transform 160ms ease;
+}
+.pi-section-toggle[aria-expanded="false"] .pi-section-chevron {
+  transform: rotate(-90deg);
 }
 .pi-chat-row {
   display: flex;
@@ -96,6 +119,22 @@ _CHATS_CSS = """\
 .pi-chat-row:focus-visible {
   outline: 2px solid var(--st-primary-color, #B9A7F7);
   outline-offset: -2px;
+}
+.pi-chat-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--st-text-color, #F1EFF8);
+  opacity: 0.4;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+.pi-chat-row:hover .pi-chat-dot {
+  opacity: 0.7;
+}
+.pi-chat-row.is-active .pi-chat-dot {
+  background: var(--st-primary-color, #B9A7F7);
+  opacity: 1;
 }
 .pi-chat-title {
   flex: 1;
@@ -214,6 +253,7 @@ _CHATS_CSS = """\
 
 _CHATS_JS = """\
 const PIN_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>';
+const CHEVRON_SVG = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 
 const instances = new WeakMap();
 
@@ -234,6 +274,7 @@ export default function (component) {
       contextChatId: null,
       renamingId: null,
       confirmDeleteId: null,
+      collapsed: { Pinned: false, Chats: false },
       outsideHandler: null,
       keyHandler: null,
     };
@@ -255,19 +296,37 @@ export default function (component) {
 
     const sections = [];
     if (pinnedChats.length > 0) {
-      sections.push({ label: "Pinned", items: pinnedChats });
+      sections.push({ key: "Pinned", label: "Pinned", items: pinnedChats });
       if (recentChats.length > 0) {
-        sections.push({ label: "Recents", items: recentChats });
+        sections.push({ key: "Chats", label: "Chats", items: recentChats });
       }
     } else if (recentChats.length > 0) {
-      sections.push({ label: "Recents", items: recentChats });
+      sections.push({ key: "Chats", label: "Chats", items: recentChats });
     }
 
     for (const section of sections) {
-      const heading = document.createElement("div");
-      heading.className = "pi-section-label";
-      heading.textContent = section.label;
+      const isCollapsed = Boolean(state.collapsed && state.collapsed[section.key]);
+      const heading = document.createElement("button");
+      heading.type = "button";
+      heading.className = "pi-section-toggle";
+      heading.setAttribute("aria-expanded", isCollapsed ? "false" : "true");
+
+      const chevron = document.createElement("span");
+      chevron.className = "pi-section-chevron";
+      chevron.innerHTML = CHEVRON_SVG;
+      heading.appendChild(chevron);
+
+      const labelSpan = document.createElement("span");
+      labelSpan.textContent = section.label;
+      heading.appendChild(labelSpan);
+
+      heading.onclick = () => {
+        state.collapsed[section.key] = !isCollapsed;
+        renderList();
+      };
       listEl.appendChild(heading);
+
+      if (isCollapsed) continue;
 
       for (const chat of section.items) {
       if (state.renamingId === chat.id) {
@@ -315,6 +374,11 @@ export default function (component) {
       row.className = "pi-chat-row" + (chat.id === activeId ? " is-active" : "");
       row.title = chat.title || "Untitled chat";
       row.setAttribute("role", "listitem");
+
+      const dotSpan = document.createElement("span");
+      dotSpan.className = "pi-chat-dot";
+      dotSpan.setAttribute("aria-hidden", "true");
+      row.appendChild(dotSpan);
 
       const titleSpan = document.createElement("span");
       titleSpan.className = "pi-chat-title";
