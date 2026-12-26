@@ -338,3 +338,28 @@ def test_welcome_copy_disclaimer_and_claude_sidebar_contracts(logged_in_session)
     assert 'id="ctx-delete"' in _CHATS_HTML
     assert "oncontextmenu" in _CHATS_JS
     assert "Delete chat?" in _CHATS_JS
+
+
+def test_piai_branding_chase_loader_and_dot_grid_contracts(logged_in_session) -> None:
+    """User-visible branding is PIAI, chase-text loader uses pure CSS, dot-grid is singleton + non-blocking."""
+    from app.dot_grid import _DOT_GRID_JS
+    from app.main import CHASE_LOADER_HTML
+    from app.theme import apply_theme
+
+    at = logged_in_session.open_app()
+    assert not at.exception
+    all_md = "\n".join(m.value for m in at.markdown)
+    assert "Prompt Improver" not in all_md
+    assert "> PIAI</div>" in all_md or "</span> PIAI</div>" in all_md
+
+    # Chase-text loader renders only PIAI characters + reduced motion CSS
+    assert "pi-chase-loader" in CHASE_LOADER_HTML
+    assert all(f">{ch}<" in CHASE_LOADER_HTML for ch in ("P", "I", "A", "I"))
+    assert "@keyframes piChaseWave" in all_md
+    assert "prefers-reduced-motion: reduce" in all_md
+
+    # Dot grid is singleton across reruns, non-blocking, theme-aware, and respects reduced motion
+    assert "window.__piaiDotGrid" in _DOT_GRID_JS
+    assert 'pointerEvents: "none"' in _DOT_GRID_JS
+    assert "prefers-reduced-motion: reduce" in _DOT_GRID_JS
+    assert "getComputedStyle(document.documentElement)" in _DOT_GRID_JS

@@ -172,10 +172,21 @@ def apply_theme(mode: str = "system") -> str:
 
         /* Component CSS */
         /* App canvas, top header & readable reading width (~760px) */
-        .stApp,
+        html,
+        body {{
+            background-color: var(--bg);
+            color: var(--text);
+        }}
+        .stApp {{
+            background-color: transparent !important;
+            color: var(--text);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            position: relative;
+            z-index: 1;
+        }}
         [data-testid="stAppViewContainer"],
         [data-testid="stMain"] {{
-            background-color: var(--bg);
+            background-color: transparent !important;
             color: var(--text);
             font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         }}
@@ -1081,6 +1092,45 @@ def apply_theme(mode: str = "system") -> str:
             border: 1px solid var(--border) !important;
             border-radius: 8px !important;
             color: var(--text) !important;
+        }}
+
+        /* PIAI chase-text loading indicator */
+        @keyframes piChaseWave {{
+            0%, 100% {{
+                color: var(--muted);
+                transform: translateY(0);
+                opacity: 0.45;
+            }}
+            45% {{
+                color: var(--accent);
+                transform: translateY(-4px);
+                opacity: 1;
+            }}
+        }}
+        .pi-chase-loader {{
+            display: inline-flex;
+            align-items: baseline;
+            gap: 0.12rem;
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 1.25rem;
+            font-weight: 600;
+            letter-spacing: 0.14em;
+            padding: 0.35rem 0;
+            user-select: none;
+        }}
+        .pi-chase-char {{
+            display: inline-block;
+            color: var(--muted);
+            animation: piChaseWave 1.15s ease-in-out infinite;
+            animation-delay: calc(var(--i) * 120ms);
+        }}
+        @media (prefers-reduced-motion: reduce) {{
+            .pi-chase-char {{
+                animation: none !important;
+                transform: none !important;
+                color: var(--accent) !important;
+                opacity: 1 !important;
+            }}
         }}
 
         /* Welcome entrance animation */

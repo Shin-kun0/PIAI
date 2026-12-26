@@ -46,6 +46,7 @@ from app.backend import (
     run_improver,
 )
 from app.chat_composer import render_chat_composer
+from app.dot_grid import mount_dot_grid
 from app.lang_detect import detect_language
 from app.sidebar_chats import render_sidebar_chats
 from app.theme import apply_theme, normalize_theme_mode
@@ -73,6 +74,16 @@ LOGO_SVG = (
     'a1.67 1.67 0 0 1-1.055 1.055L17 19.5l1.084.361c.498.166.889.557 '
     '1.055 1.055L19.5 22l.361-1.084a1.67 1.67 0 0 1 1.055-1.055z"/>'
     "</g></svg>"
+)
+
+# Pure-CSS chase-text loader displaying only "PIAI" while generating
+CHASE_LOADER_HTML = (
+    '<div class="pi-chase-loader" role="status" aria-live="polite" aria-label="PIAI">'
+    '<span class="pi-chase-char" style="--i:0">P</span>'
+    '<span class="pi-chase-char" style="--i:1">I</span>'
+    '<span class="pi-chase-char" style="--i:2">A</span>'
+    '<span class="pi-chase-char" style="--i:3">I</span>'
+    "</div>"
 )
 
 THEME_ICONS: dict[str, str] = {
@@ -463,7 +474,7 @@ def _render_sidebar() -> str:
     """Render sidebar controls and return repo_url."""
     with st.sidebar:
         st.markdown(
-            f'<div class="pi-sidebar-brand"><span>{LOGO_SVG}</span> Prompt Improver</div>'
+            f'<div class="pi-sidebar-brand"><span>{LOGO_SVG}</span> PIAI</div>'
             '<div class="pi-sidebar-tagline">PIAI · Local &amp; OpenAI-compatible</div>',
             unsafe_allow_html=True,
         )
@@ -714,7 +725,7 @@ def _render_account_page() -> None:
 
     st.markdown(
         f'<div class="pi-welcome"><div class="pi-welcome-mark" aria-hidden="true">{LOGO_SVG}</div>'
-        '<div class="pi-welcome-title">Prompt Improver</div></div>',
+        '<div class="pi-welcome-title">PIAI</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -909,7 +920,9 @@ def _run_assistant_turn(
         try:
             st.session_state.is_generating = True
             current_settings = st.session_state.get("prompt_settings") or {}
-            with st.spinner("Generating improved prompt…"):
+            loader_slot = st.empty()
+            loader_slot.markdown(CHASE_LOADER_HTML, unsafe_allow_html=True)
+            try:
                 response = run_improver(
                     request=prompt,
                     lang=lang,
@@ -924,6 +937,8 @@ def _run_assistant_turn(
                 sources = list(response.sources or [])
                 warnings = list(response.warnings or [])
                 assistant_text = "".join(response.stream).strip()
+            finally:
+                loader_slot.empty()
             elapsed = time.perf_counter() - t0
             if not assistant_text:
                 raise ImproverError(
@@ -1027,13 +1042,14 @@ def _submit_prompt(
 def main() -> None:
     """Entry point for `streamlit run app/main.py`."""
     st.set_page_config(
-        page_title="Prompt Improver",
+        page_title="PIAI",
         page_icon=str(_LOGO_PATH),
         layout="wide",
         initial_sidebar_state="expanded",
     )
     _init_session_state()
     apply_theme(st.session_state.ui_theme_mode)
+    mount_dot_grid(st.session_state.ui_theme_mode)
     _render_theme_switcher()
 
     if st.session_state.prefs_warning:
