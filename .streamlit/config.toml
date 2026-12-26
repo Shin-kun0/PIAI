@@ -1,0 +1,28 @@
+[client]
+toolbarMode = "viewer"
+
+[theme]
+base = "dark"
+primaryColor = "#B9A7F7"
+backgroundColor = "#151420"
+secondaryBackgroundColor = "#1B1A28"
+textColor = "#F1EFF8"
+borderColor = "#3A3852"
+linkColor = "#B9A7F7"
+codeBackgroundColor = "#232234"
+codeTextColor = "#F1EFF8"
+redColor = "#E5666A"
+yellowColor = "#E3B35A"
+greenColor = "#6FBF8B"
+baseRadius = "10px"
+buttonRadius = "10px"
+
+[theme.sidebar]
+primaryColor = "#B9A7F7"
+backgroundColor = "#1B1A28"
+secondaryBackgroundColor = "#232234"
+textColor = "#F1EFF8"
+borderColor = "#3A3852"
+linkColor = "#B9A7F7"
+codeBackgroundColor = "#232234"
+codeTextColor = "#F1EFF8"
