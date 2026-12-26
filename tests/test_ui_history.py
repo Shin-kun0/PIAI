@@ -144,10 +144,11 @@ def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> No
         at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
         assert not at.exception
 
-        # Submit an example card under Turkish + tuned model
-        at.sidebar.selectbox(key="sidebar_language").select("tr").run()
+        # Submit a Turkish prompt under tuned model -> auto-detects 'tr' and saves
         at.sidebar.radio(key="sidebar_model").set_value("tuned").run()
-        at.button(key="example_card_0").click().run()
+        at.chat_input(key="chat_prompt_input").set_value(
+            "bana güzel bir ejderha hikayesi yaz"
+        ).run()
         assert not at.exception
 
         saved = load_chats(path=chats_file)
@@ -156,17 +157,16 @@ def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> No
         assert saved[0]["model"] == "tuned"
         assert saved[0]["language"] == "tr"
 
-        # Start a new chat and switch back to en/base
+        # Start a new chat and switch back to base
         at.button(key="new_chat_button").click().run()
-        at.sidebar.selectbox(key="sidebar_language").select("en").run()
         at.sidebar.radio(key="sidebar_model").set_value("base").run()
         assert at.session_state["messages"] == []
 
-        # Reload saved chat from sidebar Recent chats -> restores messages, model, and language
+        # Reload saved chat from sidebar Recent chats -> restores messages and model (no language widget)
         at.button(key=f"history_select_{chat_id}").click().run()
         assert not at.exception
         assert len(at.session_state["messages"]) == 2
-        assert at.sidebar.selectbox(key="sidebar_language").value == "tr"
+        assert len(at.sidebar.selectbox) == 0
         assert at.sidebar.radio(key="sidebar_model").value == "tuned"
 
         # Two-click delete confirmation

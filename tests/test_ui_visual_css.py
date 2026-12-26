@@ -58,9 +58,12 @@ def test_light_css_contains_required_widget_selectors_and_no_hardcoded_hex() -> 
         '[role="option"]',
         'label[data-testid="stRadioOption"]',
         '[data-testid="stButtonGroup"] button[data-variant="segmented_control"]',
+        '.st-key-pi_theme_switcher',
+        '[data-testid="stAppDeployButton"]',
         '[data-testid="stChatInput"] > div',
         '[data-testid="stChatInput"] > div:focus-within',
         '[data-testid="stChatInputTextArea"]',
+        '[data-testid="stChatInputFileUploadButton"] button',
         '[class*="st-key-example_card_"] button',
         "--accent-soft:",
         "--border-strong:",
@@ -142,6 +145,40 @@ def test_chat_input_textarea_disables_outline_and_box_shadow() -> None:
     assert "background-color: transparent" in block
 
 
+def test_chat_input_attach_button_is_plain_plus_and_removed_rules_absent() -> None:
+    """Attach button is frameless with a CSS ::before gradient plus, chips themed, no hex."""
+    for mode in ("system", "dark", "light"):
+        css = _capture_css(mode)
+        match = re.search(
+            r'^\s*\[data-testid="stChatInputFileUploadButton"\],[^{]*\{([^}]+)\}',
+            css,
+            flags=re.MULTILINE,
+        )
+        assert match is not None
+        block = match.group(1)
+        assert "border: none" in block
+        assert "background: transparent" in block
+        assert "background-color: transparent" in block
+        assert "box-shadow: none" in block
+        assert "outline: none" in block
+
+        before_match = re.search(
+            r'\[data-testid="stChatInputFileUploadButton"\] button::before\s*\{([^}]+)\}',
+            css,
+        )
+        assert before_match is not None
+        before_block = before_match.group(1)
+        assert "linear-gradient(currentColor, currentColor)" in before_block
+        assert "background-size: 16px 2px, 2px 16px" in before_block
+
+        assert '[data-testid="stChatInput"] [data-testid="stFileChip"]' in css
+        assert ".pi-input-hint" not in css
+        assert ".pi-pill-dot--lang" not in css
+
+        component_css = css.split("/* Component CSS */", 1)[1]
+        assert not re.search(r"#[0-9A-Fa-f]{3,6}", component_css)
+
+
 def test_no_coral_or_orange_remains_in_app_or_streamlit_config() -> None:
     """No leftover coral/orange hexes or color names exist in app/ or .streamlit/."""
     forbidden = (
@@ -211,11 +248,11 @@ def test_lavender_palette_contrast_ratios_pass_wcag_aa_in_both_themes() -> None:
 
 
 def test_apptest_loads_in_both_themes_and_example_cards_submit_once(tmp_path: Path) -> None:
-    """App loads cleanly in dark and light modes, and clicking an example card calls backend once."""
+    """App loads cleanly in system/dark/light modes, and clicking an example card calls backend once."""
     chats_file = tmp_path / "chats.json"
     prefs_file = tmp_path / "prefs.json"
 
-    for mode in ("dark", "light"):
+    for mode in ("system", "dark", "light"):
         calls: list[str] = []
 
         def fake_run_improver(

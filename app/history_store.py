@@ -41,9 +41,22 @@ def make_title(text: str) -> str:
     return normalized[:TITLE_MAX_CHARS]
 
 
-def _sanitize_messages(messages: list[dict[str, Any]]) -> list[dict[str, str]]:
-    """Keep only role and capped content; never persist secrets or file bytes."""
-    cleaned: list[dict[str, str]] = []
+def _sanitize_attachments(raw: Any) -> list[str]:
+    """Keep only safe filename strings; never persist file bytes or objects."""
+    if not isinstance(raw, list):
+        return []
+    names: list[str] = []
+    for item in raw[:20]:
+        if isinstance(item, str):
+            cleaned = Path(item.strip()).name[:255]
+            if cleaned:
+                names.append(cleaned)
+    return names
+
+
+def _sanitize_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep only role, capped content, and optional attachment filenames."""
+    cleaned: list[dict[str, Any]] = []
     for msg in messages:
         if not isinstance(msg, dict):
             continue
@@ -54,12 +67,15 @@ def _sanitize_messages(messages: list[dict[str, Any]]) -> list[dict[str, str]]:
         text = str(content)
         if not text.strip():
             continue
-        cleaned.append(
-            {
-                "role": role,
-                "content": text[:MAX_MESSAGE_CHARS],
-            }
-        )
+        entry: dict[str, Any] = {
+            "role": role,
+            "content": text[:MAX_MESSAGE_CHARS],
+        }
+        if role == "user":
+            attachments = _sanitize_attachments(msg.get("attachments"))
+            if attachments:
+                entry["attachments"] = attachments
+        cleaned.append(entry)
     return cleaned
 
 

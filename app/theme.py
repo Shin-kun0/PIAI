@@ -276,12 +276,12 @@ def apply_theme(mode: str = "system") -> str:
             color: inherit !important;
             margin: 0 !important;
         }}
-        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"]:not([data-selected="true"]):hover {{
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"]:not([data-selected]):hover {{
             background-color: var(--surface-hover) !important;
             color: var(--text) !important;
         }}
-        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"],
-        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected="true"]:hover {{
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected],
+        .st-key-ui_theme_mode [data-testid="stButtonGroup"] button[data-variant="segmented_control"][data-selected]:hover {{
             background-color: var(--accent) !important;
             color: var(--on-accent) !important;
         }}
@@ -925,6 +925,81 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stChatInputSubmitButton"]:disabled span {{
             color: var(--muted) !important;
         }}
+        [data-testid="stChatInputFileUploadButton"],
+        [data-testid="stChatInputFileUploadButton"] *,
+        button[data-testid="stChatInputFileUploadButton"],
+        [data-testid="stChatInputFileUploadButton"] button,
+        button[data-testid="stChatInputFileUploadButton"]:hover,
+        button[data-testid="stChatInputFileUploadButton"]:active,
+        button[data-testid="stChatInputFileUploadButton"]:focus,
+        button[data-testid="stChatInputFileUploadButton"]:disabled,
+        [data-testid="stChatInputFileUploadButton"] button:hover,
+        [data-testid="stChatInputFileUploadButton"] button:active,
+        [data-testid="stChatInputFileUploadButton"] button:focus,
+        [data-testid="stChatInputFileUploadButton"] button:disabled {{
+            border: none !important;
+            background: transparent !important;
+            background-color: transparent !important;
+            box-shadow: none !important;
+            outline: none !important;
+            border-radius: 0 !important;
+        }}
+        button[data-testid="stChatInputFileUploadButton"],
+        [data-testid="stChatInputFileUploadButton"] button {{
+            position: relative;
+            width: 32px;
+            height: 32px;
+            min-width: 32px;
+            min-height: 32px;
+            padding: 0 !important;
+            margin: 0 !important;
+            font-size: 0 !important;
+            line-height: 0 !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--muted) !important;
+            transition: color var(--transition);
+        }}
+        button[data-testid="stChatInputFileUploadButton"] svg,
+        button[data-testid="stChatInputFileUploadButton"] img,
+        button[data-testid="stChatInputFileUploadButton"] span,
+        button[data-testid="stChatInputFileUploadButton"] i,
+        [data-testid="stChatInputFileUploadButton"] button svg,
+        [data-testid="stChatInputFileUploadButton"] button img,
+        [data-testid="stChatInputFileUploadButton"] button span,
+        [data-testid="stChatInputFileUploadButton"] button i {{
+            display: none !important;
+        }}
+        button[data-testid="stChatInputFileUploadButton"]::before,
+        [data-testid="stChatInputFileUploadButton"] button::before {{
+            content: "";
+            display: block;
+            width: 16px;
+            height: 16px;
+            background-image:
+                linear-gradient(currentColor, currentColor),
+                linear-gradient(currentColor, currentColor);
+            background-size: 16px 2px, 2px 16px;
+            background-position: center;
+            background-repeat: no-repeat;
+        }}
+        button[data-testid="stChatInputFileUploadButton"]:hover:not(:disabled),
+        [data-testid="stChatInputFileUploadButton"] button:hover:not(:disabled) {{
+            color: var(--accent) !important;
+        }}
+        button[data-testid="stChatInputFileUploadButton"]:focus-visible,
+        [data-testid="stChatInputFileUploadButton"] button:focus-visible {{
+            outline: 2px solid var(--accent) !important;
+            outline-offset: 2px !important;
+            border-radius: 6px !important;
+        }}
+        [data-testid="stChatInput"] [data-testid="stFileChip"] {{
+            background-color: var(--surface-hover) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: 8px !important;
+            color: var(--text) !important;
+        }}
 
         /* Welcome entrance animation */
         @keyframes piFadeRise {{
@@ -997,9 +1072,6 @@ def apply_theme(mode: str = "system") -> str:
         }}
         .pi-pill-dot--model {{
             background-color: var(--accent);
-        }}
-        .pi-pill-dot--lang {{
-            background-color: var(--success);
         }}
 
         /* 2x2 Example Prompt Cards (multi-line, equal height, no ellipsis on title) */
@@ -1082,14 +1154,6 @@ def apply_theme(mode: str = "system") -> str:
             -webkit-line-clamp: 3;
             -webkit-box-orient: vertical;
             overflow: hidden !important;
-        }}
-
-        /* Keyboard shortcut hint on empty state */
-        .pi-input-hint {{
-            text-align: center;
-            font-size: 0.78rem;
-            color: var(--muted);
-            margin-top: 0.75rem;
         }}
 
         /* Chat bubbles: user vs assistant distinction */

@@ -118,9 +118,10 @@ def test_app_welcome_cards_submit_once_and_reset_on_new_chat() -> None:
         at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
         assert not at.exception
 
-        # Existing sidebar controls remain present
-        assert len(at.sidebar.selectbox) == 1
+        # Sidebar has Model radio and no Language selectbox; top-right theme switcher exists
+        assert len(at.sidebar.selectbox) == 0
         assert len(at.sidebar.radio) == 1
+        assert at.get_by_key("ui_theme_mode") is not None
 
         # All 4 example cards appear on empty chat
         for idx in range(4):
