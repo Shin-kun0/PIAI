@@ -1,0 +1,62 @@
+{
+  "sc2_281": {
+    "Model A": "v2_prompt_a",
+    "Model B": "v1",
+    "Model C": "v2_prompt_b",
+    "Model D": "base"
+  },
+  "sc2_283": {
+    "Model A": "v2_prompt_b",
+    "Model B": "v2_prompt_a",
+    "Model C": "base",
+    "Model D": "v1"
+  },
+  "sc2_285": {
+    "Model A": "v1",
+    "Model B": "v2_prompt_b",
+    "Model C": "v2_prompt_a",
+    "Model D": "base"
+  },
+  "sc2_282": {
+    "Model A": "v1",
+    "Model B": "v2_prompt_a",
+    "Model C": "base",
+    "Model D": "v2_prompt_b"
+  },
+  "sc2_284": {
+    "Model A": "v1",
+    "Model B": "v2_prompt_a",
+    "Model C": "v2_prompt_b",
+    "Model D": "base"
+  },
+  "sc2_296": {
+    "Model A": "v1",
+    "Model B": "v2_prompt_b",
+    "Model C": "v2_prompt_a",
+    "Model D": "base"
+  },
+  "sc2_298": {
+    "Model A": "v2_prompt_a",
+    "Model B": "v1",
+    "Model C": "base",
+    "Model D": "v2_prompt_b"
+  },
+  "sc2_300": {
+    "Model A": "v1",
+    "Model B": "v2_prompt_b",
+    "Model C": "base",
+    "Model D": "v2_prompt_a"
+  },
+  "sc2_297": {
+    "Model A": "base",
+    "Model B": "v2_prompt_a",
+    "Model C": "v1",
+    "Model D": "v2_prompt_b"
+  },
+  "sc2_299": {
+    "Model A": "v2_prompt_a",
+    "Model B": "v2_prompt_b",
+    "Model C": "base",
+    "Model D": "v1"
+  }
+}

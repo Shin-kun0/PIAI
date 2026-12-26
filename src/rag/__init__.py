@@ -1,4 +1,4 @@
-"""RAG package: query rewrite, routing, evidence pack assembly, and generation."""
+"""RAG package exports."""
 
 from src.rag.evidence import build_evidence_pack
 from src.rag.pipeline import improve_prompt
