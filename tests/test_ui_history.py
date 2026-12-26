@@ -120,9 +120,9 @@ def test_corrupt_file_recovery(tmp_path: Path) -> None:
     assert len(list(tmp_path.glob("chats.corrupt.*.json"))) == 2
 
 
-def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> None:
-    """AppTest verifies saving, reloading, two-click deletion, and error warning."""
-    chats_file = tmp_path / "chats.json"
+def test_sidebar_recent_chats_load_and_two_click_delete_ui(logged_in_session) -> None:
+    """AppTest verifies saving, reloading, pin/rename, delete, and error warning."""
+    from app.accounts_db import list_user_chats
 
     def fake_run_improver(
         request: str,
@@ -159,12 +159,11 @@ def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> No
         return None
 
     with (
-        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
         patch("app.backend.run_improver", side_effect=fake_run_improver),
         patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
         patch("app.sidebar_chats.render_sidebar_chats", side_effect=fake_sidebar_chats),
     ):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        at = logged_in_session.open_app()
         assert not at.exception
 
         # Submit a Turkish prompt -> uses default model, auto-detects 'tr', and saves
@@ -175,7 +174,7 @@ def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> No
         at.run()
         assert not at.exception
 
-        saved = load_chats(path=chats_file)
+        saved = list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)
         assert len(saved) == 1
         chat_id = saved[0]["id"]
         assert saved[0]["model"] == "piai-v2"
@@ -185,12 +184,12 @@ def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> No
         sidebar_action_queue.append({"type": "toggle_pin", "id": chat_id})
         at.run()
         assert not at.exception
-        assert load_chats(path=chats_file)[0]["pinned"] is True
+        assert list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)[0]["pinned"] is True
 
         sidebar_action_queue.append({"type": "rename", "id": chat_id, "title": "Dragon Story"})
         at.run()
         assert not at.exception
-        assert load_chats(path=chats_file)[0]["title"] == "Dragon Story"
+        assert list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)[0]["title"] == "Dragon Story"
 
         # Start a new chat
         at.button(key="new_chat_button").click().run()
@@ -208,13 +207,13 @@ def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> No
         sidebar_action_queue.append({"type": "delete", "id": chat_id})
         at.run()
         assert not at.exception
-        assert load_chats(path=chats_file) == []
+        assert list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path) == []
         assert at.session_state["messages"] == []
 
 
-def test_history_failure_shows_warning_without_crashing(tmp_path: Path) -> None:
+def test_history_failure_shows_warning_without_crashing(logged_in_session) -> None:
     """If reading history fails, sidebar shows a warning and the app remains usable."""
-    with patch("app.history_store.load_chats", side_effect=OSError("disk error")):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+    with patch("app.accounts_db.list_user_chats", side_effect=OSError("disk error")):
+        at = logged_in_session.open_app()
         assert not at.exception
         assert any("Could not read saved chat history." in w.value for w in at.sidebar.warning)

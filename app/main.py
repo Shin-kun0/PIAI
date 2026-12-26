@@ -22,6 +22,20 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
+from app.accounts_db import (
+    AccountError,
+    authenticate_user,
+    create_user,
+    delete_user_chat,
+    get_user_chat,
+    list_user_chats,
+    load_user_settings,
+    rename_user_chat,
+    reset_user_settings,
+    save_user_chat,
+    save_user_settings,
+    toggle_pin_user_chat,
+)
 from app.backend import (
     DEFAULT_MODEL,
     DEFAULT_MODEL_ID,
@@ -32,24 +46,10 @@ from app.backend import (
     run_improver,
 )
 from app.chat_composer import render_chat_composer
-from app.history_store import (
-    delete_chat,
-    get_chat,
-    load_chats,
-    rename_chat,
-    save_chat,
-    toggle_pin_chat,
-)
 from app.lang_detect import detect_language
 from app.sidebar_chats import render_sidebar_chats
 from app.theme import apply_theme, normalize_theme_mode
-from app.ui_prefs import (
-    load_prompt_settings,
-    load_theme_pref,
-    reset_prompt_settings,
-    save_prompt_settings,
-    save_theme_pref,
-)
+from app.ui_prefs import load_theme_pref, save_theme_pref
 
 MAX_RECENT_CHATS = 15
 
@@ -159,14 +159,16 @@ def _init_session_state() -> None:
         st.session_state.pending_voice_transcript = None
     if "sidebar_repo_url" not in st.session_state:
         st.session_state.sidebar_repo_url = ""
+    if "auth_user" not in st.session_state:
+        st.session_state.auth_user = None
     if "active_page" not in st.session_state:
         st.session_state.active_page = "chat"
     if "prompt_settings" not in st.session_state:
-        try:
-            saved_settings = load_prompt_settings()
-        except Exception:
-            saved_settings = {"personality": "", "extra_constraints": "", "reply_structure": ""}
-        st.session_state.prompt_settings = dict(saved_settings)
+        st.session_state.prompt_settings = {
+            "personality": "",
+            "extra_constraints": "",
+            "reply_structure": "",
+        }
     if "ui_theme_mode" not in st.session_state:
         try:
             saved_theme = load_theme_pref()
@@ -210,16 +212,65 @@ def _on_theme_change() -> None:
         st.session_state.prefs_warning = "Could not save theme preference."
 
 
+def _current_user_id() -> int | None:
+    """Return the logged-in user's integer ID, or None if logged out."""
+    user = st.session_state.get("auth_user")
+    if isinstance(user, dict) and user.get("id") is not None:
+        return int(user["id"])
+    return None
+
+
+def _clear_user_session_data() -> None:
+    """Clear all per-user session state (chats, uploads, settings) on login/logout."""
+    _reset_chat()
+    st.session_state.sidebar_repo_url = ""
+    st.session_state.history_warning = None
+    st.session_state.prefs_warning = None
+    st.session_state.prompt_settings = {
+        "personality": "",
+        "extra_constraints": "",
+        "reply_structure": "",
+    }
+    for key in ("setting_personality", "setting_extra_constraints", "setting_reply_structure"):
+        st.session_state.pop(key, None)
+
+
+def _complete_login(user: dict[str, object]) -> None:
+    """Establish a clean authenticated session and load the user's SQLite settings."""
+    _clear_user_session_data()
+    st.session_state.auth_user = {"id": int(user["id"]), "username": str(user["username"])}
+    try:
+        st.session_state.prompt_settings = load_user_settings(int(user["id"]))
+    except Exception:
+        st.session_state.prompt_settings = {
+            "personality": "",
+            "extra_constraints": "",
+            "reply_structure": "",
+        }
+    st.session_state.active_page = "chat"
+
+
+def _logout_user() -> None:
+    """Log out the current user and clear all session state (including uploads)."""
+    _clear_user_session_data()
+    st.session_state.auth_user = None
+    st.session_state.active_page = "account"
+
+
 def _on_settings_change() -> None:
-    """Persist prompt settings (personality, extra_constraints, reply_structure)."""
+    """Persist prompt settings (personality, extra_constraints, reply_structure) for the logged-in user."""
+    user_id = _current_user_id()
     updated = {
         "personality": str(st.session_state.get("setting_personality") or "").strip(),
         "extra_constraints": str(st.session_state.get("setting_extra_constraints") or "").strip(),
         "reply_structure": str(st.session_state.get("setting_reply_structure") or "").strip(),
     }
     st.session_state.prompt_settings = updated
+    if user_id is None:
+        return
     try:
-        save_prompt_settings(
+        save_user_settings(
+            user_id,
             personality=updated["personality"],
             extra_constraints=updated["extra_constraints"],
             reply_structure=updated["reply_structure"],
@@ -230,7 +281,8 @@ def _on_settings_change() -> None:
 
 
 def _reset_prompt_settings() -> None:
-    """Reset personality, extra_constraints, and reply_structure to defaults."""
+    """Reset personality, extra_constraints, and reply_structure to defaults for the logged-in user."""
+    user_id = _current_user_id()
     st.session_state.prompt_settings = {
         "personality": "",
         "extra_constraints": "",
@@ -239,22 +291,30 @@ def _reset_prompt_settings() -> None:
     st.session_state.setting_personality = ""
     st.session_state.setting_extra_constraints = ""
     st.session_state.setting_reply_structure = ""
+    if user_id is None:
+        return
     try:
-        reset_prompt_settings()
+        reset_user_settings(user_id)
         st.session_state.prefs_warning = None
     except Exception:
         st.session_state.prefs_warning = "Could not reset prompt settings."
 
 
 def _open_page(page: str) -> None:
-    """Switch between 'chat' and 'settings' views."""
-    st.session_state.active_page = "settings" if page == "settings" else "chat"
+    """Switch between 'chat', 'settings', and 'account' views."""
+    if page in ("chat", "settings", "account"):
+        st.session_state.active_page = page
+    else:
+        st.session_state.active_page = "chat"
 
 
 def _load_saved_chat(chat_id: str) -> None:
-    """Load a saved chat's messages and model into session_state."""
+    """Load a saved chat belonging to the logged-in user into session_state."""
+    user_id = _current_user_id()
+    if user_id is None:
+        return
     try:
-        chat = get_chat(chat_id)
+        chat = get_user_chat(user_id, chat_id)
     except Exception:
         st.session_state.history_warning = "Could not load the selected chat."
         return
@@ -290,9 +350,12 @@ def _cancel_delete_chat() -> None:
 
 
 def _confirm_delete_chat(chat_id: str) -> None:
-    """Delete the confirmed chat and reset active state if it was open."""
+    """Delete the confirmed chat for the logged-in user and reset active state if open."""
+    user_id = _current_user_id()
+    if user_id is None:
+        return
     try:
-        delete_chat(chat_id)
+        delete_user_chat(user_id, chat_id)
         st.session_state.history_warning = None
     except Exception:
         st.session_state.history_warning = "Could not delete chat history entry."
@@ -305,12 +368,15 @@ def _confirm_delete_chat(chat_id: str) -> None:
 
 
 def _render_recent_chats() -> None:
-    """Render Claude-style borderless Recent chats list with right-click Pin/Rename/Delete."""
+    """Render Claude-style borderless Recent chats list for the logged-in user."""
+    user_id = _current_user_id()
+    if user_id is None:
+        return
     st.caption("Recent chats")
 
     recent_chats: list[dict[str, object]] = []
     try:
-        recent_chats = load_chats()[:MAX_RECENT_CHATS]
+        recent_chats = list_user_chats(user_id)[:MAX_RECENT_CHATS]
     except Exception:
         st.session_state.history_warning = "Could not read saved chat history."
 
@@ -336,7 +402,7 @@ def _render_recent_chats() -> None:
         st.rerun()
     elif act_type == "toggle_pin":
         try:
-            toggle_pin_chat(chat_id)
+            toggle_pin_user_chat(user_id, chat_id)
             st.session_state.history_warning = None
         except Exception:
             st.session_state.history_warning = "Could not update pinned state."
@@ -345,7 +411,7 @@ def _render_recent_chats() -> None:
         new_title = action.get("title", "").strip()
         if new_title:
             try:
-                rename_chat(chat_id, new_title)
+                rename_user_chat(user_id, chat_id, new_title)
                 st.session_state.history_warning = None
             except Exception:
                 st.session_state.history_warning = "Could not rename chat."
@@ -356,18 +422,30 @@ def _render_recent_chats() -> None:
 
 
 def _render_theme_switcher() -> None:
-    """Render the Settings gear pill (left) and System/Dark/Light pill pinned at the top-right."""
+    """Render Account pill, Settings gear pill, and System/Dark/Light pill at the top-right."""
+    user = st.session_state.get("auth_user")
     is_settings = st.session_state.get("active_page") == "settings"
+    is_account = st.session_state.get("active_page") == "account"
     with st.container(key="pi_theme_switcher", horizontal=True, vertical_alignment="center"):
-        st.button(
-            "",
-            icon=":material/settings:",
-            key="nav_settings_button",
-            type="primary" if is_settings else "secondary",
-            help="Back to chat" if is_settings else "Settings",
-            on_click=_open_page,
-            args=("chat" if is_settings else "settings",),
-        )
+        if isinstance(user, dict):
+            st.button(
+                "",
+                icon=":material/person:",
+                key="nav_account_button",
+                type="primary" if is_account else "secondary",
+                help=f"Account ({user.get('username', '')})",
+                on_click=_open_page,
+                args=("chat" if is_account else "account",),
+            )
+            st.button(
+                "",
+                icon=":material/settings:",
+                key="nav_settings_button",
+                type="primary" if is_settings else "secondary",
+                help="Back to chat" if is_settings else "Settings",
+                on_click=_open_page,
+                args=("chat" if is_settings else "settings",),
+            )
         st.segmented_control(
             "Theme",
             options=["system", "dark", "light"],
@@ -604,6 +682,86 @@ def _render_generated_prompt_panel(
             st.caption(" · ".join(meta_parts))
 
 
+def _render_account_page() -> None:
+    """Render the Account page for Sign up, Log in, and Log out (local SQLite accounts)."""
+    user = st.session_state.get("auth_user")
+
+    if isinstance(user, dict):
+        st.header("Account")
+        with st.container(border=True, key="pi_account_panel"):
+            st.markdown(f"Signed in as **{escape(str(user.get('username') or ''))}**")
+            st.caption("Your chat history, generated prompts, and settings are stored privately for this account.")
+            c_logout, c_back = st.columns([1, 1], gap="small")
+            with c_logout:
+                st.button(
+                    "Log out",
+                    icon=":material/logout:",
+                    key="logout_button",
+                    type="primary",
+                    width="stretch",
+                    on_click=_logout_user,
+                )
+            with c_back:
+                st.button(
+                    "Back to chat",
+                    icon=":material/chat:",
+                    key="account_back_button",
+                    width="stretch",
+                    on_click=_open_page,
+                    args=("chat",),
+                )
+        return
+
+    st.markdown(
+        f'<div class="pi-welcome"><div class="pi-welcome-mark" aria-hidden="true">{LOGO_SVG}</div>'
+        '<div class="pi-welcome-title">Prompt Improver</div></div>',
+        unsafe_allow_html=True,
+    )
+
+    tab_login, tab_signup = st.tabs(["Log in", "Sign up"])
+
+    with tab_login:
+        with st.form("login_form"):
+            login_user = st.text_input("Username", key="login_username", autocomplete="username")
+            login_pass = st.text_input(
+                "Password",
+                type="password",
+                key="login_password",
+                autocomplete="current-password",
+            )
+            submitted = st.form_submit_button(
+                "Log in", key="login_submit_button", type="primary", width="stretch"
+            )
+            if submitted:
+                authed = authenticate_user(login_user, login_pass)
+                if authed is None:
+                    st.error("Invalid username or password.")
+                else:
+                    _complete_login(authed)
+                    st.rerun()
+
+    with tab_signup:
+        with st.form("signup_form"):
+            signup_user = st.text_input("Username", key="signup_username", autocomplete="username")
+            signup_pass = st.text_input(
+                "Password",
+                type="password",
+                key="signup_password",
+                autocomplete="new-password",
+            )
+            submitted = st.form_submit_button(
+                "Create account", key="signup_submit_button", type="primary", width="stretch"
+            )
+            if submitted:
+                try:
+                    created = create_user(signup_user, signup_pass)
+                except AccountError as exc:
+                    st.error(str(exc))
+                else:
+                    _complete_login(created)
+                    st.rerun()
+
+
 def _render_settings_page() -> None:
     """Render the dedicated Settings page for personality, constraints, and reply structure."""
     st.header("Settings")
@@ -709,20 +867,22 @@ def _render_welcome() -> None:
 
 
 def _persist_active_chat(lang: str) -> None:
-    """Save the active conversation to local chat history if it has messages."""
+    """Save the active conversation to SQLite strictly for the logged-in user."""
+    user_id = _current_user_id()
     messages = st.session_state.messages
-    if not messages:
+    if user_id is None or not messages:
         return
 
     chat_id = st.session_state.active_chat_id or uuid.uuid4().hex[:12]
     try:
-        saved = save_chat(
+        saved = save_user_chat(
+            user_id,
             {
                 "id": chat_id,
                 "model": DEFAULT_MODEL,
                 "language": lang,
                 "messages": messages,
-            }
+            },
         )
         if saved is not None:
             st.session_state.active_chat_id = saved["id"]
@@ -879,7 +1039,15 @@ def main() -> None:
     if st.session_state.prefs_warning:
         st.warning(st.session_state.prefs_warning)
 
+    if _current_user_id() is None:
+        _render_account_page()
+        return
+
     repo_url = _render_sidebar()
+
+    if st.session_state.active_page == "account":
+        _render_account_page()
+        return
 
     if st.session_state.active_page == "settings":
         _render_settings_page()

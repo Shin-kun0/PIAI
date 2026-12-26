@@ -50,3 +50,7 @@ Thumbs.db
 .idea/
 Access tokens/
 Generative_AI_Final_Project_Refresher.pptx
+
+# Local SQLite accounts database
+app/.accounts/
+*.db

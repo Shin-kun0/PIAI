@@ -106,9 +106,10 @@ def test_backend_bridge_calls_real_lead_core_with_config_and_uploads() -> None:
     assert resp.warnings == ["Sample backend limitation warning"]
 
 
-def test_ui_composer_toggles_sources_links_warnings_and_no_model_selector(tmp_path: Path) -> None:
+def test_ui_composer_toggles_sources_links_warnings_and_no_model_selector(logged_in_session) -> None:
     """UI has no model selector, Thinking/Web search default off, renders source links & warnings."""
-    chats_file = tmp_path / "chats.json"
+    from app.accounts_db import get_user_chat, list_user_chats
+
     calls: list[dict[str, object]] = []
     composer_queue: list[ComposerResult] = []
 
@@ -155,11 +156,10 @@ def test_ui_composer_toggles_sources_links_warnings_and_no_model_selector(tmp_pa
         )
 
     with (
-        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
         patch("app.backend.run_improver", side_effect=fake_run_improver),
         patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
     ):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        at = logged_in_session.open_app()
         assert not at.exception
 
         # No model selector radio in sidebar
@@ -192,10 +192,16 @@ def test_ui_composer_toggles_sources_links_warnings_and_no_model_selector(tmp_pa
         assert any("D1: local.pdf" in m.value for m in at.markdown)
         assert any("Backend notice: web search mocked." in w.value for w in at.warning)
 
-        # Persisted in chat history
-        saved = load_chats(path=chats_file)
+        # Persisted in SQLite chat history for logged-in user
+        saved = list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)
         assert len(saved) == 1
-        assistant_saved = saved[0]["messages"][1]
+        full_chat = get_user_chat(
+            logged_in_session.user_id,
+            saved[0]["id"],
+            db_path=logged_in_session.db_path,
+        )
+        assert full_chat is not None
+        assistant_saved = full_chat["messages"][1]
         assert assistant_saved["sources"][0]["url"] == "https://example.com/guide"
         assert assistant_saved["warnings"] == ["Backend notice: web search mocked."]
 
@@ -230,12 +236,10 @@ def test_composer_hugeicons_and_mic_layout_contracts() -> None:
     assert 'id="mic-error"' in _COMPOSER_HTML
 
 
-def test_settings_page_sends_personality_constraints_structure_and_resets(tmp_path: Path) -> None:
+def test_settings_page_sends_personality_constraints_structure_and_resets(logged_in_session) -> None:
     """Settings page persists personality, extra_constraints, reply_structure, sends them, and resets."""
-    from app.ui_prefs import load_prompt_settings
+    from app.accounts_db import load_user_settings
 
-    chats_file = tmp_path / "chats.json"
-    prefs_file = tmp_path / "prefs.json"
     calls: list[dict[str, object]] = []
 
     def fake_run_improver(
@@ -267,12 +271,8 @@ def test_settings_page_sends_personality_constraints_structure_and_resets(tmp_pa
             lang=lang,
         )
 
-    with (
-        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
-        patch("app.ui_prefs.DEFAULT_PREFS_FILE", prefs_file),
-        patch("app.backend.run_improver", side_effect=fake_run_improver),
-    ):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+    with patch("app.backend.run_improver", side_effect=fake_run_improver):
+        at = logged_in_session.open_app()
         assert not at.exception
 
         # Open Settings page from top-right gear icon button (NOT in sidebar)
@@ -287,7 +287,7 @@ def test_settings_page_sends_personality_constraints_structure_and_resets(tmp_pa
         at.text_area(key="setting_reply_structure").set_value("Summary then numbered steps").run()
         assert not at.exception
 
-        saved = load_prompt_settings(path=prefs_file)
+        saved = load_user_settings(logged_in_session.user_id, db_path=logged_in_session.db_path)
         assert saved == {
             "personality": "Direct senior architect",
             "extra_constraints": "Under 200 words; no jargon",
@@ -311,28 +311,26 @@ def test_settings_page_sends_personality_constraints_structure_and_resets(tmp_pa
         assert at.text_area(key="setting_personality").value == ""
         assert at.text_area(key="setting_extra_constraints").value == ""
         assert at.text_area(key="setting_reply_structure").value == ""
-        assert load_prompt_settings(path=prefs_file) == {
+        assert load_user_settings(logged_in_session.user_id, db_path=logged_in_session.db_path) == {
             "personality": "",
             "extra_constraints": "",
             "reply_structure": "",
         }
 
 
-def test_welcome_copy_disclaimer_and_claude_sidebar_contracts(tmp_path: Path) -> None:
+def test_welcome_copy_disclaimer_and_claude_sidebar_contracts(logged_in_session) -> None:
     """Welcome title is simplified, subtitle removed, disclaimer shown under input, and right-click menu exists."""
     from app.sidebar_chats import _CHATS_HTML, _CHATS_JS
 
-    chats_file = tmp_path / "chats.json"
-    with patch("app.history_store.DEFAULT_CHATS_FILE", chats_file):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
-        assert not at.exception
+    at = logged_in_session.open_app()
+    assert not at.exception
 
-        all_md = "\n".join(m.value for m in at.markdown)
-        assert "Improve your prompt" in all_md
-        assert "What prompt would you like to improve" not in all_md
-        assert 'class="pi-welcome-sub"' not in all_md
-        assert "Share a rough task or draft below" not in all_md
-        assert "This model was designed for a university project. It could be not as accurate as you expect." in all_md
+    all_md = "\n".join(m.value for m in at.markdown)
+    assert "Improve your prompt" in all_md
+    assert "What prompt would you like to improve" not in all_md
+    assert 'class="pi-welcome-sub"' not in all_md
+    assert "Share a rough task or draft below" not in all_md
+    assert "This model was designed for a university project. It could be not as accurate as you expect." in all_md
 
     # Right-click context menu has Pin, Rename, Delete with Confirm/Cancel confirmation
     assert 'id="ctx-pin"' in _CHATS_HTML
