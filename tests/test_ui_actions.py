@@ -102,9 +102,10 @@ def test_result_actions_compare_downloads_and_regenerate(logged_in_session) -> N
         assert code_blocks[0].language == "markdown"
         assert "Improved v2" in code_blocks[0].value
 
-        # Download buttons exist for the selected prompt in the panel with exact UTF-8 payloads
-        downloads = list(at.get("download_button"))
+        # Download buttons exist for the selected prompt in the panel (plus sidebar Share chat .md)
+        downloads = [d for d in at.get("download_button") if d.key and d.key.startswith("download_")]
         assert len(downloads) == 2
+        assert at.get_by_key("share_chat_md_button") is not None
         md_last = at.get_by_key("download_md_3")
         txt_last = at.get_by_key("download_txt_3")
         assert md_last is not None and txt_last is not None
@@ -348,6 +349,79 @@ def test_pure_greetings_en_tr_bypass_pipeline_and_preserve_prompt_panel(logged_i
         at.button(key="nav_prompt_button").click().run()
         assert len(at.code) == 1
         assert "Improved: Hi, help me write a Python script" in at.code[0].value
+
+
+def test_identity_and_help_en_tr_bypass_pipeline_without_catching_real_tasks(logged_in_session) -> None:
+    """EN/TR identity and help questions return a fixed PIAI intro without calling the model, while real 'help me' tasks go through."""
+    from app.main import _detect_identity_or_help
+
+    # Identity & help questions match in EN and TR (with optional punctuation or leading greeting)
+    assert _detect_identity_or_help("how can you help me")[0] == "en"
+    assert _detect_identity_or_help("How can you help me?")[0] == "en"
+    assert _detect_identity_or_help("who are you?")[0] == "en"
+    assert _detect_identity_or_help("what can you do")[0] == "en"
+    assert _detect_identity_or_help("Hi, how can you help me?")[0] == "en"
+    assert _detect_identity_or_help("sen kimsin?")[0] == "tr"
+    assert _detect_identity_or_help("ne yapabilirsin")[0] == "tr"
+    assert _detect_identity_or_help("bana nasıl yardımcı olabilirsin?")[0] == "tr"
+    assert _detect_identity_or_help("Merhaba, ne yapabilirsin?")[0] == "tr"
+
+    # Real tasks containing "help me" or Turkish equivalents must NOT be caught
+    assert _detect_identity_or_help("help me write a Python script") is None
+    assert _detect_identity_or_help("can you help me debug my FastAPI app?") is None
+    assert _detect_identity_or_help("how can you help me build a REST API") is None
+    assert _detect_identity_or_help("bana bir Python betiği yazmamda yardımcı ol") is None
+
+    # Identity/help with uploads or repo_url must NOT bypass the pipeline
+    assert _detect_identity_or_help("how can you help me", uploads=["doc.pdf"]) is None
+    assert _detect_identity_or_help("who are you", repo_url="https://github.com/o/r") is None
+
+    calls: list[str] = []
+    composer_queue: list[ComposerResult] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        return composer_queue.pop(0) if composer_queue else ComposerResult(submitted=False)
+
+    def fake_run_improver(request: str, lang: str = "en", **_kwargs: object) -> ImproverResponse:
+        calls.append(request)
+        return ImproverResponse(
+            stream=iter([f"Improved: {request}"]),
+            sources=[],
+            warnings=[],
+            model_id="piai-v2",
+            lang=lang,
+        )
+
+    with (
+        patch("app.backend.run_improver", side_effect=fake_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
+    ):
+        at = logged_in_session.open_app()
+        assert not at.exception
+
+        # 1. EN help question -> no backend call, instant EN PIAI intro
+        composer_queue.append(ComposerResult(text="how can you help me", submitted=True))
+        at.run()
+        assert not at.exception
+        assert calls == []
+        assert any("I'm PIAI, a prompt-improvement assistant." in m.value for m in at.markdown)
+
+        # 2. TR identity question -> no backend call, instant TR PIAI intro
+        composer_queue.append(ComposerResult(text="sen kimsin?", submitted=True))
+        at.run()
+        assert not at.exception
+        assert calls == []
+        assert any("Ben PIAI, bir istem (prompt) geliştirme asistanıyım." in m.value for m in at.markdown)
+
+        # 3. Real task containing "help me" -> calls backend normally and populates prompt panel
+        composer_queue.append(ComposerResult(text="help me write a Python script", submitted=True))
+        at.run()
+        assert not at.exception
+        assert calls == ["help me write a Python script"]
+
+        at.button(key="nav_prompt_button").click().run()
+        assert len(at.code) == 1
+        assert "Improved: help me write a Python script" in at.code[0].value
 
 
 def test_background_generation_survives_navigation_and_persists(logged_in_session) -> None:
