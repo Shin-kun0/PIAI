@@ -293,10 +293,12 @@ def apply_theme(mode: str = "system") -> str:
             width: fit-content !important;
             max-width: calc(100vw - 72px);
         }}
+        .st-key-nav_prompt_button,
         .st-key-nav_settings_button,
         .st-key-nav_account_button {{
             width: fit-content !important;
         }}
+        .st-key-nav_prompt_button button,
         .st-key-nav_settings_button button,
         .st-key-nav_account_button button {{
             width: 38px !important;
@@ -313,12 +315,26 @@ def apply_theme(mode: str = "system") -> str:
             justify-content: center !important;
             transition: background-color var(--transition), color var(--transition), border-color var(--transition);
         }}
+        .st-key-nav_prompt_button button > * {{
+            display: none !important;
+        }}
+        .st-key-nav_prompt_button button::before {{
+            content: "";
+            display: block;
+            width: 20px;
+            height: 20px;
+            background-color: currentColor;
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M12 16h.01'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M12 16h.01'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain;
+        }}
+        .st-key-nav_prompt_button button:hover,
         .st-key-nav_settings_button button:hover,
         .st-key-nav_account_button button:hover {{
             background-color: var(--surface-hover) !important;
             border-color: var(--border-strong) !important;
             color: var(--text) !important;
         }}
+        .st-key-nav_prompt_button button[kind="primary"],
         .st-key-nav_settings_button button[kind="primary"],
         .st-key-nav_account_button button[kind="primary"] {{
             background-color: var(--accent) !important;
@@ -1407,6 +1423,29 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stCodeCopyButton"]:hover {{
             color: var(--accent) !important;
             background-color: var(--surface-hover) !important;
+        }}
+
+        /* Generated Prompt modal dialog, wrapped code lines, and non-truncating action buttons */
+        [data-testid="stDialog"] [role="dialog"] {{
+            background-color: var(--surface) !important;
+            color: var(--text) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: var(--radius-card) !important;
+            box-shadow: var(--popover-shadow) !important;
+        }}
+        .st-key-pi_generated_prompt_panel [data-testid="stCode"] pre,
+        .st-key-pi_generated_prompt_panel [data-testid="stCode"] code {{
+            white-space: pre-wrap !important;
+            overflow-wrap: anywhere !important;
+            word-break: break-word !important;
+        }}
+        .st-key-pi_prompt_actions {{
+            flex-wrap: wrap !important;
+        }}
+        .st-key-pi_prompt_actions button {{
+            white-space: nowrap !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
         }}
 
         /* Sources expander */

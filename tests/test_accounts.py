@@ -207,11 +207,13 @@ def test_full_account_lifecycle_restart_persistence_and_second_user_isolation(tm
             "reply_structure": "Numbered list",
         }
 
-        # Chat history & generated prompt persisted across restart
+        # Chat history & generated prompt persisted across restart (viewed via header icon)
         sidebar_queue.append({"type": "select", "id": alice_chat_id})
         at2.run()
         assert not at2.exception
         assert len(at2.session_state["messages"]) == 2
+        assert len(at2.code) == 0
+        at2.button(key="nav_prompt_button").click().run()
         assert len(at2.code) == 1
         assert "Help me design a REST API" in at2.code[0].value
 

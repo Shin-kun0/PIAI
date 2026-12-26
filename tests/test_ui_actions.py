@@ -84,14 +84,23 @@ def test_result_actions_compare_downloads_and_regenerate(logged_in_session) -> N
         # Two user + two assistant messages -> indices 0, 1 (first assistant), 2, 3 (last assistant)
         assert len(at.session_state["messages"]) == 4
 
-        # Generated prompt is shown ONCE in the separate Generated Prompt panel (latest turn selected)
+        # Chat area has NO Generated Prompt panel or code block; only short replies pointing to the icon
+        assert len(at.code) == 0
+        assert not any("Improved v2" in m.value for m in at.markdown)
+        assert any("Generated prompt" in m.value for m in at.markdown)
+        assert not any(b.key and b.key.startswith("view_prompt_") for b in at.button)
+
+        # Open the Generated Prompt panel via the header icon button just left of the account icon
+        nav_keys = [b.key for b in at.button if b.key in ("nav_prompt_button", "nav_account_button")]
+        assert nav_keys == ["nav_prompt_button", "nav_account_button"]
+        at.button(key="nav_prompt_button").click().run()
+        assert not at.exception
+
+        # Latest generated prompt is shown ONCE in the header panel
         code_blocks = list(at.code)
         assert len(code_blocks) == 1
         assert code_blocks[0].language == "markdown"
         assert "Improved v2" in code_blocks[0].value
-        # Chat shows short reply, NOT the full generated prompt duplicated in markdown
-        assert not any("Improved v2" in m.value for m in at.markdown)
-        assert any("Generated Prompt" in m.value for m in at.markdown)
 
         # Download buttons exist for the selected prompt in the panel with exact UTF-8 payloads
         downloads = list(at.get("download_button"))
@@ -113,19 +122,6 @@ def test_result_actions_compare_downloads_and_regenerate(logged_in_session) -> N
         payload_bytes, payload_name = _build_download_payload("café 🚀", "20261221_120000", "md")
         assert payload_name == "piai_prompt_20261221_120000.md"
         assert payload_bytes == "café 🚀".encode("utf-8")
-
-        # Switching to the earlier assistant turn via "View prompt" updates the separate panel
-        at.button(key="view_prompt_1").click().run()
-        assert not at.exception
-        assert len(at.code) == 1
-        assert "Improved v1" in at.code[0].value
-        assert [b.key for b in at.button if b.key and b.key.startswith("regenerate_btn_")] == []
-
-        # Switch back to the latest turn (index 3)
-        at.button(key="view_prompt_3").click().run()
-        assert not at.exception
-        assert len(at.code) == 1
-        assert "Improved v2" in at.code[0].value
 
         # Compare toggle renders two columns (Original vs Improved)
         at.toggle(key="compare_toggle_3").set_value(True).run()
@@ -198,6 +194,11 @@ def test_reloaded_saved_chat_has_working_actions_and_known_metadata_only(logged_
         at = logged_in_session.open_app()
         assert not at.exception
 
+        # Panel is closed by default in chat area; open it via header icon
+        assert len(at.code) == 0
+        at.button(key="nav_prompt_button").click().run()
+        assert not at.exception
+
         assert len(at.code) == 1
         assert at.code[0].value == "saved improved prompt — Türkçe"
         assert at.get_by_key("download_md_1") is not None
@@ -210,3 +211,75 @@ def test_reloaded_saved_chat_has_working_actions_and_known_metadata_only(logged_
         assert len(info_captions) == 1
         assert "Language: Türkçe" in info_captions[0]
         assert "Response time:" not in info_captions[0]
+
+
+def test_prompt_panel_empty_state_chat_switch_and_model_defaults(logged_in_session) -> None:
+    """Header icon shows empty state with no prompt, updates on chat switch, and Settings shows Model defaults."""
+    save_user_chat(
+        logged_in_session.user_id,
+        {
+            "id": "chat-a",
+            "model": "piai-v2",
+            "language": "en",
+            "messages": [
+                {"role": "user", "content": "prompt a"},
+                {"role": "assistant", "content": "improved a"},
+            ],
+        },
+        db_path=logged_in_session.db_path,
+    )
+    save_user_chat(
+        logged_in_session.user_id,
+        {
+            "id": "chat-b",
+            "model": "piai-v2",
+            "language": "tr",
+            "messages": [
+                {"role": "user", "content": "prompt b"},
+                {"role": "assistant", "content": "improved b"},
+            ],
+        },
+        db_path=logged_in_session.db_path,
+    )
+
+    sidebar_actions: list[dict[str, str]] = []
+
+    def fake_sidebar_chats(*args: object, **kwargs: object) -> dict[str, str] | None:
+        return sidebar_actions.pop(0) if sidebar_actions else None
+
+    with patch("app.sidebar_chats.render_sidebar_chats", side_effect=fake_sidebar_chats):
+        at = logged_in_session.open_app()
+        assert not at.exception
+
+        # Empty state when no prompt exists yet
+        at.button(key="nav_prompt_button").click().run()
+        assert not at.exception
+        assert len(at.code) == 0
+        assert any("No generated prompt yet" in i.value for i in at.info)
+
+        # Switch to chat-a -> panel closes, then re-opening shows improved a
+        sidebar_actions.append({"type": "select", "id": "chat-a"})
+        at.run()
+        assert not at.exception
+        assert at.session_state["prompt_panel_open"] is False
+        at.button(key="nav_prompt_button").click().run()
+        assert len(at.code) == 1
+        assert at.code[0].value == "improved a"
+
+        # Switch to chat-b -> panel closes, re-opening shows improved b
+        sidebar_actions.append({"type": "select", "id": "chat-b"})
+        at.run()
+        assert not at.exception
+        assert at.session_state["prompt_panel_open"] is False
+        at.button(key="nav_prompt_button").click().run()
+        assert len(at.code) == 1
+        assert at.code[0].value == "improved b"
+
+        # Open Account & Settings -> read-only Model defaults section shows real defaults
+        at.button(key="nav_account_button").click().run()
+        assert not at.exception
+        assert any("Model defaults" in s.value for s in at.subheader)
+        defaults_md = "\n".join(m.value for m in at.markdown)
+        assert "piai-v2" in defaults_md
+        assert "Off (False)" in defaults_md
+        assert "None (empty)" in defaults_md

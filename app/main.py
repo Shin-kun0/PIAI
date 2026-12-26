@@ -77,6 +77,18 @@ LOGO_SVG = (
     "</g></svg>"
 )
 
+# Hugeicons AlertCircleIcon (24x24 stroke-rounded, inherits currentColor)
+ALERT_CIRCLE_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" '
+    'viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    '<g fill="none" stroke="currentColor" stroke-linecap="round" '
+    'stroke-linejoin="round" stroke-width="1.5">'
+    '<circle cx="12" cy="12" r="10"/>'
+    '<path d="M12 8v4"/>'
+    '<path d="M12 16h.01"/>'
+    "</g></svg>"
+)
+
 # Pure-CSS 3-dots loading indicator while generating a reply
 LOADING_DOTS_HTML = (
     '<div class="pi-dots-loader" role="status" aria-live="polite" aria-label="Loading">'
@@ -154,6 +166,8 @@ def _init_session_state() -> None:
         st.session_state.active_chat_lang = None
     if "selected_prompt_idx" not in st.session_state:
         st.session_state.selected_prompt_idx = None
+    if "prompt_panel_open" not in st.session_state:
+        st.session_state.prompt_panel_open = False
     if "confirm_delete_chat_id" not in st.session_state:
         st.session_state.confirm_delete_chat_id = None
     if "history_warning" not in st.session_state:
@@ -198,6 +212,7 @@ def _reset_chat() -> None:
     st.session_state.active_chat_id = None
     st.session_state.active_chat_lang = None
     st.session_state.selected_prompt_idx = None
+    st.session_state.prompt_panel_open = False
     st.session_state.confirm_delete_chat_id = None
     _clear_compare_toggles()
 
@@ -313,10 +328,29 @@ def _reset_prompt_settings() -> None:
 
 def _open_page(page: str) -> None:
     """Switch between 'chat', 'settings', and 'account' views."""
+    st.session_state.prompt_panel_open = False
     if page in ("chat", "settings", "account"):
         st.session_state.active_page = page
     else:
         st.session_state.active_page = "chat"
+
+
+def _toggle_prompt_panel() -> None:
+    """Toggle the Generated Prompt header panel."""
+    st.session_state.prompt_panel_open = not bool(st.session_state.get("prompt_panel_open", False))
+
+
+def _close_prompt_panel() -> None:
+    """Close the Generated Prompt header panel."""
+    st.session_state.prompt_panel_open = False
+
+
+def _generated_prompt_tooltip() -> str:
+    """Return the localized tooltip for the Generated Prompt header icon."""
+    lang = str(st.session_state.get("active_chat_lang") or "en").strip().lower()
+    if lang == "tr":
+        return "Oluşturulan istem"
+    return "Generated prompt"
 
 
 def _load_saved_chat(chat_id: str) -> None:
@@ -344,6 +378,7 @@ def _load_saved_chat(chat_id: str) -> None:
     st.session_state.pending_regenerate_idx = None
     st.session_state.is_generating = False
     st.session_state.selected_prompt_idx = None
+    st.session_state.prompt_panel_open = False
     st.session_state.confirm_delete_chat_id = None
 
     saved_lang = str(chat.get("language") or "")
@@ -432,11 +467,19 @@ def _render_recent_chats() -> None:
 
 
 def _render_theme_switcher() -> None:
-    """Render the single Account icon pill (left) and System/Dark/Light pill at the top-right."""
+    """Render the Generated Prompt icon, Account icon, and System/Dark/Light pill at the top-right."""
     user = st.session_state.get("auth_user")
     is_account = st.session_state.get("active_page") in ("account", "settings")
+    is_prompt_open = bool(st.session_state.get("prompt_panel_open", False))
     with st.container(key="pi_theme_switcher", horizontal=True, vertical_alignment="center"):
         if isinstance(user, dict):
+            st.button(
+                "",
+                key="nav_prompt_button",
+                type="primary" if is_prompt_open else "secondary",
+                help=_generated_prompt_tooltip(),
+                on_click=_toggle_prompt_panel,
+            )
             st.button(
                 "",
                 icon=":material/person:",
@@ -571,11 +614,11 @@ def _build_download_payload(content: str, stamp: str, ext: str) -> tuple[bytes, 
 
 
 def _short_assistant_reply(message: dict[str, object]) -> str:
-    """Return a concise chat reply pointing the user to the Generated Prompt panel."""
+    """Return a concise chat reply pointing the user to the Generated Prompt header icon."""
     lang = str(message.get("lang") or st.session_state.active_chat_lang or "en").lower()
     if lang == "tr":
-        return "Geliştirilmiş isteminiz **Generated Prompt** panelinde hazır."
-    return "Your improved prompt is ready in the **Generated Prompt** panel."
+        return "Geliştirilmiş isteminiz hazır. Görüntülemek için sağ üstteki **Oluşturulan istem** simgesine tıklayın."
+    return "Your improved prompt is ready. Click the **Generated prompt** icon in the top-right bar to view it."
 
 
 def _select_prompt_panel(msg_idx: int) -> None:
@@ -584,19 +627,26 @@ def _select_prompt_panel(msg_idx: int) -> None:
 
 
 def _render_generated_prompt_panel(
-    message: dict[str, object],
-    msg_idx: int,
+    message: dict[str, object] | None,
+    msg_idx: int | None,
     is_last_assistant: bool,
     original_prompt: str | None,
 ) -> None:
-    """Render the generated prompt once in a dedicated panel with copy, downloads, Compare, and Regenerate."""
-    content = str(message.get("content") or "")
-    if not content:
-        return
+    """Render the latest generated prompt in the header panel with copy, downloads, Compare, and Regenerate."""
+    lang = str(st.session_state.get("active_chat_lang") or "en").strip().lower()
+    content = str(message.get("content") or "") if isinstance(message, dict) else ""
 
-    with st.container(border=True, key="pi_generated_prompt_panel"):
-        st.subheader("Generated Prompt")
-        st.code(content, language="markdown")
+    with st.container(border=False, key="pi_generated_prompt_panel"):
+        if not content or msg_idx is None:
+            empty_msg = (
+                "Henüz oluşturulmuş bir istem yok. Geliştirilmiş bir istem oluşturmak için sohbete bir mesaj gönderin."
+                if lang == "tr"
+                else "No generated prompt yet. Send a message in this chat to generate an improved prompt."
+            )
+            st.info(empty_msg)
+            return
+
+        st.code(content, language="markdown", wrap_lines=True)
 
         stamp = str(
             message.get("download_stamp")
@@ -608,46 +658,37 @@ def _render_generated_prompt_panel(
         if compare_key not in st.session_state:
             st.session_state[compare_key] = False
 
-        if is_last_assistant and original_prompt:
-            c_md, c_txt, c_cmp, c_regen = st.columns([1, 1, 1, 1.2], gap="small")
-        else:
-            c_md, c_txt, c_cmp = st.columns([1, 1, 1], gap="small")
-            c_regen = None
-
-        with c_md:
+        with st.container(key="pi_prompt_actions", horizontal=True, vertical_alignment="center", gap="small"):
             st.download_button(
                 "Download .md",
                 data=md_bytes,
                 file_name=md_name,
                 mime="text/markdown",
                 key=f"download_md_{msg_idx}",
-                width="stretch",
+                width="content",
             )
-        with c_txt:
             st.download_button(
                 "Download .txt",
                 data=txt_bytes,
                 file_name=txt_name,
                 mime="text/plain",
                 key=f"download_txt_{msg_idx}",
-                width="stretch",
+                width="content",
             )
-        with c_cmp:
             show_compare = st.toggle(
                 "Compare",
                 key=compare_key,
             )
-        if c_regen is not None:
-            with c_regen:
-                st.button(
+            if is_last_assistant and original_prompt:
+                if st.button(
                     "Regenerate",
                     icon=":material/refresh:",
                     key=f"regenerate_btn_{msg_idx}",
-                    width="stretch",
+                    width="content",
                     disabled=bool(st.session_state.is_generating),
-                    on_click=_queue_regenerate,
-                    args=(msg_idx,),
-                )
+                ):
+                    _queue_regenerate(msg_idx)
+                    st.rerun(scope="app")
 
         if show_compare:
             col_orig, col_imp = st.columns(2, gap="medium")
@@ -674,6 +715,43 @@ def _render_generated_prompt_panel(
             meta_parts.append(f"Response time: {elapsed:.2f}s")
         if meta_parts:
             st.caption(" · ".join(meta_parts))
+
+
+@st.dialog("Generated Prompt", width="large", on_dismiss=_close_prompt_panel)
+def _show_generated_prompt_dialog(
+    message: dict[str, object] | None,
+    msg_idx: int | None,
+    is_last_assistant: bool,
+    original_prompt: str | None,
+) -> None:
+    """Modal panel opened from the top-right Generated Prompt icon."""
+    _render_generated_prompt_panel(
+        message=message,
+        msg_idx=msg_idx,
+        is_last_assistant=is_last_assistant,
+        original_prompt=original_prompt,
+    )
+
+
+def _get_model_defaults() -> list[tuple[str, str]]:
+    """Return the real default configuration values from code (read-only)."""
+    return [
+        ("Model", get_configured_model_id()),
+        ("Personality", "None (empty)"),
+        ("Constraints", "None (empty)"),
+        ("Reply structure", "None (empty)"),
+        ("Thinking", "Off (False)"),
+        ("Web search", "Off (False)"),
+    ]
+
+
+def _render_model_defaults_section() -> None:
+    """Render the read-only Model defaults section in Settings."""
+    st.subheader("Model defaults")
+    st.caption("Built-in default values used when no overrides are active.")
+    with st.container(border=True, key="pi_model_defaults_panel"):
+        rows = "\n".join(f"| **{label}** | `{value}` |" for label, value in _get_model_defaults())
+        st.markdown(f"| Setting | Default |\n| --- | --- |\n{rows}")
 
 
 def _render_account_page() -> None:
@@ -760,6 +838,8 @@ def _render_account_page() -> None:
                     on_click=_open_page,
                     args=("chat",),
                 )
+
+        _render_model_defaults_section()
         return
 
     with st.container(border=True, key="pi_auth_card"):
@@ -889,6 +969,8 @@ def _render_settings_page() -> None:
                 on_click=_open_page,
                 args=("chat",),
             )
+
+    _render_model_defaults_section()
 
 
 def _render_welcome() -> None:
@@ -1122,6 +1204,13 @@ def main() -> None:
 
     if st.session_state.active_page in ("account", "settings"):
         _render_account_page()
+        if st.session_state.get("prompt_panel_open"):
+            _show_generated_prompt_dialog(
+                message=None,
+                msg_idx=None,
+                is_last_assistant=False,
+                original_prompt=None,
+            )
         return
 
     # Read current Thinking / Web search states from the composer (off by default)
@@ -1151,15 +1240,11 @@ def main() -> None:
     ]
     last_assistant_idx = max(valid_assistant_indices, default=-1)
 
-    selected_idx = st.session_state.selected_prompt_idx
-    if selected_idx not in valid_assistant_indices:
-        selected_idx = last_assistant_idx if last_assistant_idx >= 0 else None
-        st.session_state.selected_prompt_idx = selected_idx
-
-    has_prompt_panel = selected_idx is not None
+    selected_idx = last_assistant_idx if last_assistant_idx >= 0 else None
+    st.session_state.selected_prompt_idx = selected_idx
 
     def _render_chat_history() -> bool:
-        """Render user messages and short assistant replies. Returns True if regen ran."""
+        """Render user messages, short assistant replies, and Sources. Returns True if regen ran."""
         for idx, message in enumerate(messages):
             if pending_regen_idx is not None and idx == pending_regen_idx:
                 regen_prompt = _find_preceding_user_prompt(messages, idx)
@@ -1187,14 +1272,6 @@ def main() -> None:
                         st.error(str(message["error"]))
                     else:
                         st.markdown(_short_assistant_reply(message))
-                        if len(valid_assistant_indices) > 1:
-                            st.button(
-                                "Viewing in panel" if idx == selected_idx else "View prompt",
-                                key=f"view_prompt_{idx}",
-                                disabled=(idx == selected_idx),
-                                on_click=_select_prompt_panel,
-                                args=(idx,),
-                            )
                     _render_warnings_panel(
                         warnings=list(message.get("warnings") or []),
                     )
@@ -1203,21 +1280,22 @@ def main() -> None:
                     )
         return False
 
-    if has_prompt_panel and selected_idx is not None:
-        col_chat, col_panel = st.columns([1.0, 1.15], gap="large")
-        with col_chat:
-            if _render_chat_history():
-                return
-        with col_panel:
-            _render_generated_prompt_panel(
-                message=messages[selected_idx],
-                msg_idx=selected_idx,
-                is_last_assistant=(selected_idx == last_assistant_idx),
-                original_prompt=_find_preceding_user_prompt(messages, selected_idx),
-            )
-    else:
-        if _render_chat_history():
-            return
+    if _render_chat_history():
+        return
+
+    if st.session_state.get("prompt_panel_open"):
+        latest_msg = messages[selected_idx] if selected_idx is not None else None
+        latest_orig = (
+            _find_preceding_user_prompt(messages, selected_idx)
+            if selected_idx is not None
+            else None
+        )
+        _show_generated_prompt_dialog(
+            message=latest_msg,
+            msg_idx=selected_idx,
+            is_last_assistant=(selected_idx is not None and selected_idx == last_assistant_idx),
+            original_prompt=latest_orig,
+        )
 
     # Unified bottom chat composer (+ menu for upload/web search/thinking, mic left of send)
     pending_transcript = st.session_state.pop("pending_voice_transcript", None)
