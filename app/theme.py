@@ -1500,6 +1500,41 @@ def apply_theme(mode: str = "system") -> str:
             border-radius: var(--radius-card) !important;
             box-shadow: var(--popover-shadow) !important;
         }}
+        [data-testid="stDialog"] [role="dialog"] span,
+        [data-testid="stDialog"] [role="dialog"] [data-testid="stCaptionContainer"],
+        [data-testid="stDialog"] [role="dialog"] button[aria-label="Close"],
+        [data-testid="stDialog"] [role="dialog"] button[aria-label="Close"] svg {{
+            color: var(--text) !important;
+            fill: var(--text) !important;
+        }}
+
+        /* Popovers, BaseWeb menus, tooltips, tabs, and markdown tables contrast in both themes */
+        [data-testid="stPopoverBody"],
+        [data-baseweb="popover"] > div,
+        [data-baseweb="menu"],
+        [role="menu"],
+        [data-testid="stTooltipContent"] {{
+            background-color: var(--surface) !important;
+            color: var(--text) !important;
+            border: 1px solid var(--border) !important;
+        }}
+        [data-baseweb="menu"] li,
+        [role="menu"] [role="menuitem"],
+        [role="menu"] [role="menuitem"] span,
+        [data-testid="stTooltipContent"] p,
+        [data-testid="stTooltipContent"] span,
+        [data-testid="stTabs"] button,
+        [data-testid="stTabs"] button p,
+        [data-testid="stMarkdownContainer"] table,
+        [data-testid="stMarkdownContainer"] th,
+        [data-testid="stMarkdownContainer"] td {{
+            color: var(--text) !important;
+            border-color: var(--border) !important;
+        }}
+        [role="menu"] [role="menuitem"]:hover,
+        [data-baseweb="menu"] li:hover {{
+            background-color: var(--surface-hover) !important;
+        }}
         .st-key-pi_generated_prompt_panel [data-testid="stCode"] pre,
         .st-key-pi_generated_prompt_panel [data-testid="stCode"] code {{
             white-space: pre-wrap !important;

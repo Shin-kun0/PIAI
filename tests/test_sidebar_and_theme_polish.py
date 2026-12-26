@@ -69,5 +69,23 @@ def test_theme_has_smooth_transition_and_reduced_motion_override() -> None:
     assert "transition: none !important;" in css
 
 
+def test_theme_enforces_readable_text_on_modals_menus_popovers_tabs_and_tables() -> None:
+    """Dialogs, menus, popovers, tooltips, tabs, and markdown tables enforce theme text contrast."""
+    from unittest.mock import patch
+    from app import theme
+
+    for mode in ("light", "dark"):
+        captured: list[str] = []
+        with patch.object(theme.st, "markdown", side_effect=lambda s, **_k: captured.append(str(s))):
+            theme.apply_theme(mode)
+        css = "\n".join(captured)
+        assert '[data-testid="stDialog"] [role="dialog"] button[aria-label="Close"]' in css
+        assert '[data-testid="stPopoverBody"]' in css
+        assert '[role="menu"] [role="menuitem"]' in css
+        assert '[data-testid="stTabs"] button' in css
+        assert '[data-testid="stMarkdownContainer"] table' in css
+
+
+
 
 

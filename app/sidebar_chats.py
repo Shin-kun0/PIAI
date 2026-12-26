@@ -297,7 +297,7 @@ _CHATS_CSS = """\
   background: color-mix(in srgb, var(--st-text-color, #F1EFF8) 10%, transparent);
 }
 .pi-ctx-danger {
-  color: #f07b7f;
+  color: var(--st-red-color, #D94348);
 }
 .pi-ctx-danger:hover {
   background: color-mix(in srgb, #E5666A 18%, transparent);
