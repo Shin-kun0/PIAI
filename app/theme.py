@@ -142,6 +142,7 @@ def _build_root_theme_block(resolved: str) -> str:
             --radius-card: 12px;
             --radius-input: 10px;
             --transition: 150ms cubic-bezier(0.22, 1, 0.36, 1);
+            --theme-transition: 220ms ease;
             accent-color: var(--accent);
         }}
         @media (prefers-color-scheme: dark) {{
@@ -157,6 +158,7 @@ def _build_root_theme_block(resolved: str) -> str:
             --radius-card: 12px;
             --radius-input: 10px;
             --transition: 150ms cubic-bezier(0.22, 1, 0.36, 1);
+            --theme-transition: 220ms ease;
             accent-color: var(--accent);
         }}"""
 
@@ -169,6 +171,21 @@ def apply_theme(mode: str = "system") -> str:
     css = f"""
         <style>
 {root_block}
+
+        /* Smooth light/dark theme transition (disabled under prefers-reduced-motion) */
+        html,
+        body,
+        .stApp,
+        [data-testid="stHeader"],
+        [data-testid="stToolbar"],
+        [data-testid="stSidebar"],
+        [data-testid="stChatMessage"],
+        [data-testid="stDialog"] [role="dialog"],
+        [data-testid="stExpander"],
+        [data-testid="stAlert"],
+        [data-testid="stCode"] {{
+            transition: background-color var(--theme-transition), color var(--theme-transition), border-color var(--theme-transition);
+        }}
 
         /* Component CSS */
         /* App canvas, top header & readable reading width (~760px) */

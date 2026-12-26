@@ -55,4 +55,19 @@ def test_share_chat_markdown_export_includes_prompts_and_excludes_tokens() -> No
     assert "sess_secret456" not in md_text
 
 
+def test_theme_has_smooth_transition_and_reduced_motion_override() -> None:
+    """Theme CSS defines smooth light/dark transitions and disables them for reduced motion."""
+    from unittest.mock import patch
+    from app import theme
+
+    captured: list[str] = []
+    with patch.object(theme.st, "markdown", side_effect=lambda s, **_k: captured.append(str(s))):
+        theme.apply_theme("dark")
+    css = "\n".join(captured)
+    assert "--theme-transition:" in css
+    assert "prefers-reduced-motion: reduce" in css
+    assert "transition: none !important;" in css
+
+
+
 
