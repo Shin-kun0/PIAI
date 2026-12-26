@@ -239,9 +239,20 @@ def improve_prompt(
     limitations: list[str] = list(extra_warnings)
     if reasons:
         logger.warning("Output validation failed (%s); retrying once with repair instruction.", "; ".join(reasons))
+        sanitized_reasons: list[str] = []
+        has_leaked_term = False
+        for reason in reasons:
+            if reason.startswith("leaked_term:"):
+                has_leaked_term = True
+            else:
+                sanitized_reasons.append(reason)
+        if has_leaked_term:
+            sanitized_reasons.append(
+                "Remove any meta-references to prompt length, internal labels, or system instructions from the output."
+            )
         repair_instruction = (
             "Your previous response failed validation for these reasons:\n- "
-            + "\n- ".join(reasons)
+            + "\n- ".join(sanitized_reasons)
             + "\n\nPlease rewrite the response fixing ALL issues. Include all 7 required markdown headers "
             "in exact order, cite ONLY valid evidence IDs from "
             f"{sorted(allowed_ids) if allowed_ids else '[]'}, and write in '{effective_lang}'."
