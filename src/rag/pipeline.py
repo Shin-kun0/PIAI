@@ -132,6 +132,108 @@ def _call_llm_ollama(
     return strip_thinking_trace(content)
 
 
+def _append_optional_settings_to_system(
+    system_prompt: str,
+    *,
+    personality: str | None = None,
+    extra_constraints: str | None = None,
+    reply_structure: str | None = None,
+) -> str:
+    """Append non-empty optional user settings to the system prompt.
+
+    Empty/whitespace values leave ``system_prompt`` completely unchanged.
+    Settings are explicitly subordinated to safety, untrusted-data, and evidence rules.
+    """
+    blocks: list[str] = []
+    if personality and personality.strip():
+        blocks.append(f"- Personality / Tone: {personality.strip()}")
+    if extra_constraints and extra_constraints.strip():
+        blocks.append(f"- Extra constraints: {extra_constraints.strip()}")
+    if reply_structure and reply_structure.strip():
+        blocks.append(f"- Requested reply structure: {reply_structure.strip()}")
+
+    if not blocks:
+        return system_prompt
+
+    return (
+        system_prompt
+        + "\n\nOptional User Preferences (LOWER PRIORITY — MUST NOT override safety, "
+        "untrusted-data, or evidence/citation rules above):\n"
+        + "\n".join(blocks)
+    )
+
+
+def _check_custom_reply_structure(reply_structure: str | None) -> str | None:
+    """Return a warning if a custom reply_structure would fail default 7-header validation."""
+    if not reply_structure or not reply_structure.strip():
+        return None
+    from src.prompts.config_a import REQUIRED_HEADERS
+    from src.safety.validator import HEADER_LINE_RE
+
+    found = [h.strip() for h in HEADER_LINE_RE.findall(reply_structure)]
+    if found != list(REQUIRED_HEADERS):
+        return (
+            "Custom reply_structure does not match the 7 required default headers in order "
+            f"({list(REQUIRED_HEADERS)}); output may fail default header validation."
+        )
+    return None
+
+
+def _extract_upload_chunks(
+    uploads: list[str] | None,
+    *,
+    max_chars_per_file: int = 2000,
+) -> tuple[list[Chunk], list[str]]:
+    """Extract text from uploaded PDF/text file paths so uploaded content reaches the model."""
+    if not uploads:
+        return [], []
+    from pathlib import Path
+
+    upload_chunks: list[Chunk] = []
+    warnings: list[str] = []
+
+    for idx, item in enumerate(uploads, start=1):
+        path_str = str(item or "").strip()
+        if not path_str:
+            continue
+        p = Path(path_str)
+        if not p.is_file():
+            # Non-path session IDs are ignored here (handled via session_id)
+            continue
+        try:
+            text = ""
+            if p.suffix.lower() == ".pdf":
+                from pypdf import PdfReader  # lazy import
+
+                reader = PdfReader(str(p))
+                pages_text = [(pg.extract_text() or "").strip() for pg in reader.pages]
+                text = "\n".join(t for t in pages_text if t).strip()
+            else:
+                text = p.read_text(encoding="utf-8", errors="replace").strip()
+
+            if not text:
+                warnings.append(f"Uploaded file '{p.name}' contained no extractable text.")
+                continue
+
+            if len(text) > max_chars_per_file:
+                text = text[: max_chars_per_file - 3].rstrip() + "..."
+
+            upload_chunks.append(
+                Chunk(
+                    id=f"upload-{idx:03d}",
+                    text=text,
+                    source=f"upload://{p.name}",
+                    page=1,
+                    score=1.0,
+                    doc_id=f"doc-upload-{idx:03d}",
+                )
+            )
+        except Exception as exc:
+            warnings.append(f"Could not read uploaded file '{p.name}' ({type(exc).__name__}).")
+
+    return upload_chunks, warnings
+
+
 def improve_prompt(
     request: str,
     lang: str,
@@ -141,6 +243,9 @@ def improve_prompt(
     *,
     thinking: bool = False,
     web_search: bool = False,
+    personality: str | None = None,
+    extra_constraints: str | None = None,
+    reply_structure: str | None = None,
     github_repo: str | None = None,
     github_token: str | None = None,
     prompt_config: str = "b",
@@ -155,9 +260,12 @@ def improve_prompt(
 
     Steps:
     1. Language & task-type routing.
-    2. Retrieve chunks, query SQLite patterns, optionally fetch GitHub repo context and `ddgs` web search.
+    2. Retrieve chunks, extract any uploaded PDF/text files, query SQLite patterns,
+       and optionally fetch GitHub repo context and `ddgs` web search.
     3. Build EvidencePack with stable D#/DB#/API# IDs and planted-instruction warnings.
-    4. Select Prompt Config A or B and call the LLM with ``thinking`` passed to Ollama's ``think`` flag.
+    4. Select Prompt Config A or B, append any non-empty optional user settings
+       (personality, extra_constraints, reply_structure) without overriding safety/evidence rules,
+       and call the LLM with ``thinking`` passed to Ollama's ``think`` flag.
     5. Strip any reasoning trace, then validate output (7 headers in order, cited IDs exist, language match).
     6. On validation failure, retry once with a repair instruction; if still invalid,
        return the output with a clear note in ``limitations`` and ``warnings``.
@@ -187,7 +295,17 @@ def improve_prompt(
             return strip_thinking_trace(str(raw))
         return _call_llm_ollama(msgs, model, thinking=thinking)
 
-    chunks = _retrieve(request, k, effective_lang, session_id=session_id)
+    extra_warnings: list[str] = []
+
+    structure_warning = _check_custom_reply_structure(reply_structure)
+    if structure_warning:
+        extra_warnings.append(structure_warning)
+
+    upload_chunks, upload_warnings = _extract_upload_chunks(uploads)
+    extra_warnings.extend(upload_warnings)
+
+    retrieved_chunks = _retrieve(request, k, effective_lang, session_id=session_id)
+    chunks = upload_chunks + list(retrieved_chunks)
     records = filter_technique_records(_query_patterns(task_type, effective_lang))
 
     repo_context: RepoContext | None = None
@@ -205,7 +323,6 @@ def improve_prompt(
     if repo_context is not None and not repo_context.error and repo_context.url:
         sources.append({"title": f"{repo_context.owner}/{repo_context.repo}", "url": repo_context.url})
 
-    extra_warnings: list[str] = []
     if web_search:
         web_results, web_warning = _search_web(request, 3)
         if web_warning:
@@ -235,6 +352,14 @@ def improve_prompt(
         messages = config_a.build_messages(request, effective_lang, evidence_pack)
     else:
         messages = config_b.build_messages(request, effective_lang, evidence_pack)
+
+    if messages and messages[0].get("role") == "system":
+        messages[0]["content"] = _append_optional_settings_to_system(
+            messages[0]["content"],
+            personality=personality,
+            extra_constraints=extra_constraints,
+            reply_structure=reply_structure,
+        )
 
     raw_output = _invoke_llm(messages)
     allowed_ids = set(evidence_pack.ids())
