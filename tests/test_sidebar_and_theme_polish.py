@@ -21,3 +21,12 @@ def test_sidebar_chats_has_collapsible_pinned_and_chats_sections() -> None:
     assert 'label: "Chats"' in sidebar_chats._CHATS_JS
     assert "state.collapsed" in sidebar_chats._CHATS_JS
 
+
+def test_sidebar_chats_has_search_and_newest_oldest_sort() -> None:
+    """Sidebar chat list includes name search input and Newest/Oldest sort toggle."""
+    assert 'id="chats-search"' in sidebar_chats._CHATS_HTML
+    assert 'id="chats-sort"' in sidebar_chats._CHATS_HTML
+    assert "sortOrder" in sidebar_chats._CHATS_JS
+    assert "No matching chats." in sidebar_chats._CHATS_JS
+
+

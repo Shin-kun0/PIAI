@@ -12,6 +12,10 @@ import streamlit as st
 
 _CHATS_HTML = """\
 <div class="pi-chats-root" id="chats-root">
+  <div class="pi-chats-controls" id="chats-controls">
+    <input type="search" class="pi-chats-search" id="chats-search" placeholder="Search chats..." aria-label="Search chats" />
+    <button type="button" class="pi-chats-sort" id="chats-sort" title="Sort chats" aria-label="Sort chats">Newest</button>
+  </div>
   <div class="pi-chats-list" id="chats-list" role="list"></div>
   <div class="pi-ctx-menu" id="ctx-menu" role="menu" hidden>
     <button type="button" class="pi-ctx-item" id="ctx-pin" role="menuitem">
@@ -48,6 +52,55 @@ _CHATS_CSS = """\
 .pi-chats-root {
   position: relative;
   width: 100%;
+}
+.pi-chats-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.45rem;
+}
+.pi-chats-search {
+  flex: 1;
+  min-width: 0;
+  padding: 0.34rem 0.55rem;
+  border-radius: 7px;
+  border: 1px solid var(--st-border-color, rgba(160, 155, 195, 0.28));
+  background: var(--st-background-color, #151420);
+  color: var(--st-text-color, #F1EFF8);
+  font-family: inherit;
+  font-size: 0.8rem;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+.pi-chats-search:focus {
+  border-color: var(--st-primary-color, #B9A7F7);
+}
+.pi-chats-search::placeholder {
+  color: var(--st-text-color, #F1EFF8);
+  opacity: 0.48;
+}
+.pi-chats-sort {
+  flex-shrink: 0;
+  padding: 0.34rem 0.5rem;
+  border-radius: 7px;
+  border: 1px solid var(--st-border-color, rgba(160, 155, 195, 0.28));
+  background: transparent;
+  color: var(--st-text-color, #F1EFF8);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.pi-chats-sort:hover {
+  background: color-mix(in srgb, var(--st-text-color, #F1EFF8) 8%, transparent);
+  border-color: var(--st-primary-color, #B9A7F7);
+}
+.pi-chats-empty {
+  font-size: 0.8rem;
+  color: var(--st-text-color, #F1EFF8);
+  opacity: 0.55;
+  padding: 0.45rem 0.5rem;
 }
 .pi-chats-list {
   display: flex;
@@ -259,6 +312,8 @@ const instances = new WeakMap();
 
 export default function (component) {
   const { data, parentElement, setTriggerValue } = component;
+  const searchEl = parentElement.querySelector("#chats-search");
+  const sortBtn = parentElement.querySelector("#chats-sort");
   const listEl = parentElement.querySelector("#chats-list");
   const menuEl = parentElement.querySelector("#ctx-menu");
   const pinBtn = parentElement.querySelector("#ctx-pin");
@@ -275,6 +330,8 @@ export default function (component) {
       renamingId: null,
       confirmDeleteId: null,
       collapsed: { Pinned: false, Chats: false },
+      searchQuery: "",
+      sortOrder: "newest",
       outsideHandler: null,
       keyHandler: null,
     };
@@ -284,15 +341,55 @@ export default function (component) {
   const chats = Array.isArray(data && data.chats) ? data.chats : [];
   const activeId = (data && data.activeId) || null;
 
+  if (searchEl) {
+    searchEl.value = state.searchQuery || "";
+    searchEl.oninput = () => {
+      state.searchQuery = searchEl.value || "";
+      renderList();
+    };
+  }
+  if (sortBtn) {
+    sortBtn.textContent = state.sortOrder === "oldest" ? "Oldest" : "Newest";
+    sortBtn.onclick = () => {
+      state.sortOrder = state.sortOrder === "oldest" ? "newest" : "oldest";
+      sortBtn.textContent = state.sortOrder === "oldest" ? "Oldest" : "Newest";
+      renderList();
+    };
+  }
+
   const closeMenu = () => {
     state.contextChatId = null;
     menuEl.hidden = true;
   };
 
+  const sortChats = (items) => {
+    const copy = items.slice();
+    copy.sort((a, b) => {
+      const ta = String(a.updated_at || a.created_at || "");
+      const tb = String(b.updated_at || b.created_at || "");
+      const cmp = ta.localeCompare(tb);
+      return state.sortOrder === "oldest" ? cmp : -cmp;
+    });
+    return copy;
+  };
+
   const renderList = () => {
     listEl.innerHTML = "";
-    const pinnedChats = chats.filter((c) => Boolean(c.pinned));
-    const recentChats = chats.filter((c) => !c.pinned);
+    const query = (state.searchQuery || "").trim().toLowerCase();
+    const filtered = query
+      ? chats.filter((c) => String(c.title || "").toLowerCase().includes(query))
+      : chats;
+
+    if (filtered.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "pi-chats-empty";
+      empty.textContent = query ? "No matching chats." : "No saved chats yet.";
+      listEl.appendChild(empty);
+      return;
+    }
+
+    const pinnedChats = sortChats(filtered.filter((c) => Boolean(c.pinned)));
+    const recentChats = sortChats(filtered.filter((c) => !c.pinned));
 
     const sections = [];
     if (pinnedChats.length > 0) {
@@ -539,6 +636,8 @@ def render_sidebar_chats(
             "id": str(c.get("id") or ""),
             "title": str(c.get("title") or "Untitled chat"),
             "pinned": bool(c.get("pinned", False)),
+            "updated_at": str(c.get("updated_at") or ""),
+            "created_at": str(c.get("created_at") or ""),
         }
         for c in chats
         if str(c.get("id") or "").strip()
