@@ -40,7 +40,13 @@ from app.history_store import (
 )
 from app.lang_detect import detect_language
 from app.theme import apply_theme, normalize_theme_mode
-from app.ui_prefs import load_theme_pref, save_theme_pref
+from app.ui_prefs import (
+    load_prompt_settings,
+    load_theme_pref,
+    reset_prompt_settings,
+    save_prompt_settings,
+    save_theme_pref,
+)
 
 MAX_RECENT_CHATS = 15
 
@@ -150,6 +156,14 @@ def _init_session_state() -> None:
         st.session_state.pending_voice_transcript = None
     if "sidebar_repo_url" not in st.session_state:
         st.session_state.sidebar_repo_url = ""
+    if "active_page" not in st.session_state:
+        st.session_state.active_page = "chat"
+    if "prompt_settings" not in st.session_state:
+        try:
+            saved_settings = load_prompt_settings()
+        except Exception:
+            saved_settings = {"personality": "", "extra_constraints": "", "reply_structure": ""}
+        st.session_state.prompt_settings = dict(saved_settings)
     if "ui_theme_mode" not in st.session_state:
         try:
             saved_theme = load_theme_pref()
@@ -193,6 +207,47 @@ def _on_theme_change() -> None:
         st.session_state.prefs_warning = "Could not save theme preference."
 
 
+def _on_settings_change() -> None:
+    """Persist prompt settings (personality, extra_constraints, reply_structure)."""
+    updated = {
+        "personality": str(st.session_state.get("setting_personality") or "").strip(),
+        "extra_constraints": str(st.session_state.get("setting_extra_constraints") or "").strip(),
+        "reply_structure": str(st.session_state.get("setting_reply_structure") or "").strip(),
+    }
+    st.session_state.prompt_settings = updated
+    try:
+        save_prompt_settings(
+            personality=updated["personality"],
+            extra_constraints=updated["extra_constraints"],
+            reply_structure=updated["reply_structure"],
+        )
+        st.session_state.prefs_warning = None
+    except Exception:
+        st.session_state.prefs_warning = "Could not save prompt settings."
+
+
+def _reset_prompt_settings() -> None:
+    """Reset personality, extra_constraints, and reply_structure to defaults."""
+    st.session_state.prompt_settings = {
+        "personality": "",
+        "extra_constraints": "",
+        "reply_structure": "",
+    }
+    st.session_state.setting_personality = ""
+    st.session_state.setting_extra_constraints = ""
+    st.session_state.setting_reply_structure = ""
+    try:
+        reset_prompt_settings()
+        st.session_state.prefs_warning = None
+    except Exception:
+        st.session_state.prefs_warning = "Could not reset prompt settings."
+
+
+def _open_page(page: str) -> None:
+    """Switch between 'chat' and 'settings' views."""
+    st.session_state.active_page = "settings" if page == "settings" else "chat"
+
+
 def _load_saved_chat(chat_id: str) -> None:
     """Load a saved chat's messages and model into session_state."""
     try:
@@ -206,6 +261,7 @@ def _load_saved_chat(chat_id: str) -> None:
         return
 
     _clear_compare_toggles()
+    st.session_state.active_page = "chat"
     st.session_state.history_warning = None
     st.session_state.messages = [dict(msg) for msg in chat.get("messages", [])]
     st.session_state.last_uploads = []
@@ -341,6 +397,16 @@ def _render_sidebar() -> str:
             key="new_chat_button",
             width="stretch",
             on_click=_reset_chat,
+        )
+
+        is_settings = st.session_state.active_page == "settings"
+        st.button(
+            "Back to chat" if is_settings else "Settings",
+            icon=":material/arrow_back:" if is_settings else ":material/settings:",
+            key="nav_settings_button",
+            width="stretch",
+            on_click=_open_page,
+            args=("chat" if is_settings else "settings",),
         )
 
         _render_recent_chats()
@@ -550,6 +616,66 @@ def _render_generated_prompt_panel(
             st.caption(" · ".join(meta_parts))
 
 
+def _render_settings_page() -> None:
+    """Render the dedicated Settings page for personality, constraints, and reply structure."""
+    st.header("Settings")
+    st.caption(
+        "Customize how prompts are generated. These preferences are sent with every request "
+        "as personality, extra_constraints, and reply_structure."
+    )
+
+    current_settings = st.session_state.prompt_settings
+    if "setting_personality" not in st.session_state:
+        st.session_state.setting_personality = current_settings["personality"]
+    if "setting_extra_constraints" not in st.session_state:
+        st.session_state.setting_extra_constraints = current_settings["extra_constraints"]
+    if "setting_reply_structure" not in st.session_state:
+        st.session_state.setting_reply_structure = current_settings["reply_structure"]
+
+    with st.container(border=True, key="pi_settings_panel"):
+        st.text_area(
+            "Personality",
+            key="setting_personality",
+            placeholder="e.g., Concise senior software architect, direct and pragmatic",
+            help="Tone or persona guidance for the generated prompt.",
+            on_change=_on_settings_change,
+        )
+        st.text_area(
+            "Constraints",
+            key="setting_extra_constraints",
+            placeholder="e.g., Avoid jargon; require concrete examples; stay under 300 words",
+            help="Extra rules or boundaries to include in generated prompts.",
+            on_change=_on_settings_change,
+        )
+        st.text_area(
+            "Reply structure",
+            key="setting_reply_structure",
+            placeholder="e.g., Start with a 2-sentence summary, then numbered steps and a checklist",
+            help="Preferred formatting or section structure for replies.",
+            on_change=_on_settings_change,
+        )
+
+        c_reset, c_back = st.columns([1, 1], gap="small")
+        with c_reset:
+            st.button(
+                "Reset to defaults",
+                icon=":material/restart_alt:",
+                key="settings_reset_button",
+                width="stretch",
+                on_click=_reset_prompt_settings,
+            )
+        with c_back:
+            st.button(
+                "Back to chat",
+                icon=":material/chat:",
+                key="settings_back_button",
+                type="primary",
+                width="stretch",
+                on_click=_open_page,
+                args=("chat",),
+            )
+
+
 def _render_welcome() -> None:
     """Render centered empty-state welcome hero, active model pill, and 2x2 example cards."""
     copy = UI_COPY["en"]
@@ -636,12 +762,16 @@ def _run_assistant_turn(
         t0 = time.perf_counter()
         try:
             st.session_state.is_generating = True
+            current_settings = st.session_state.get("prompt_settings") or {}
             with st.spinner("Generating improved prompt…"):
                 response = run_improver(
                     request=prompt,
                     lang=lang,
                     thinking=thinking,
                     web_search=web_search,
+                    personality=str(current_settings.get("personality") or ""),
+                    extra_constraints=str(current_settings.get("extra_constraints") or ""),
+                    reply_structure=str(current_settings.get("reply_structure") or ""),
                     uploads=uploads or None,
                     repo_url=repo_url or None,
                 )
@@ -764,6 +894,10 @@ def main() -> None:
         st.warning(st.session_state.prefs_warning)
 
     repo_url = _render_sidebar()
+
+    if st.session_state.active_page == "settings":
+        _render_settings_page()
+        return
 
     # Read current Thinking / Web search states from the composer (off by default)
     composer_state = st.session_state.get("chat_composer")

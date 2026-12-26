@@ -127,6 +127,9 @@ def test_ui_composer_toggles_sources_links_warnings_and_no_model_selector(tmp_pa
         *,
         thinking: bool = False,
         web_search: bool = False,
+        personality: str = "",
+        extra_constraints: str = "",
+        reply_structure: str = "",
         uploads: object = None,
         repo_url: str | None = None,
         model: str = "tuned",
@@ -225,3 +228,90 @@ def test_composer_hugeicons_and_mic_layout_contracts() -> None:
     assert "getUserMedia" in _COMPOSER_JS
     assert "console.error" in _COMPOSER_JS
     assert 'id="mic-error"' in _COMPOSER_HTML
+
+
+def test_settings_page_sends_personality_constraints_structure_and_resets(tmp_path: Path) -> None:
+    """Settings page persists personality, extra_constraints, reply_structure, sends them, and resets."""
+    from app.ui_prefs import load_prompt_settings
+
+    chats_file = tmp_path / "chats.json"
+    prefs_file = tmp_path / "prefs.json"
+    calls: list[dict[str, object]] = []
+
+    def fake_run_improver(
+        request: str,
+        lang: str = "en",
+        *,
+        thinking: bool = False,
+        web_search: bool = False,
+        personality: str = "",
+        extra_constraints: str = "",
+        reply_structure: str = "",
+        uploads: object = None,
+        repo_url: str | None = None,
+        model: str = "piai-v2",
+    ) -> ImproverResponse:
+        calls.append(
+            {
+                "request": request,
+                "personality": personality,
+                "extra_constraints": extra_constraints,
+                "reply_structure": reply_structure,
+            }
+        )
+        return ImproverResponse(
+            stream=iter(["## Role\nArchitect\n\n## Task\nDeliver concise plan."]),
+            sources=[],
+            warnings=[],
+            model_id="piai-v2",
+            lang=lang,
+        )
+
+    with (
+        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
+        patch("app.ui_prefs.DEFAULT_PREFS_FILE", prefs_file),
+        patch("app.backend.run_improver", side_effect=fake_run_improver),
+    ):
+        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        assert not at.exception
+
+        # Open Settings page from sidebar
+        at.sidebar.button(key="nav_settings_button").click().run()
+        assert not at.exception
+        assert at.session_state["active_page"] == "settings"
+
+        # Fill Personality, Constraints, Reply structure
+        at.text_area(key="setting_personality").set_value("Direct senior architect").run()
+        at.text_area(key="setting_extra_constraints").set_value("Under 200 words; no jargon").run()
+        at.text_area(key="setting_reply_structure").set_value("Summary then numbered steps").run()
+        assert not at.exception
+
+        saved = load_prompt_settings(path=prefs_file)
+        assert saved == {
+            "personality": "Direct senior architect",
+            "extra_constraints": "Under 200 words; no jargon",
+            "reply_structure": "Summary then numbered steps",
+        }
+
+        # Go back to chat and submit an example card -> settings sent to backend
+        at.button(key="settings_back_button").click().run()
+        assert not at.exception
+        at.button(key="example_card_0").click().run()
+        assert not at.exception
+        assert len(calls) == 1
+        assert calls[0]["personality"] == "Direct senior architect"
+        assert calls[0]["extra_constraints"] == "Under 200 words; no jargon"
+        assert calls[0]["reply_structure"] == "Summary then numbered steps"
+
+        # Open Settings and click Reset -> clears all 3 fields and persists reset
+        at.sidebar.button(key="nav_settings_button").click().run()
+        at.button(key="settings_reset_button").click().run()
+        assert not at.exception
+        assert at.text_area(key="setting_personality").value == ""
+        assert at.text_area(key="setting_extra_constraints").value == ""
+        assert at.text_area(key="setting_reply_structure").value == ""
+        assert load_prompt_settings(path=prefs_file) == {
+            "personality": "",
+            "extra_constraints": "",
+            "reply_structure": "",
+        }

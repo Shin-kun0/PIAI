@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
+import inspect
 import io
 import os
 from pathlib import Path
@@ -342,6 +343,9 @@ def run_improver(
     *,
     thinking: bool = False,
     web_search: bool = False,
+    personality: str = "",
+    extra_constraints: str = "",
+    reply_structure: str = "",
     uploads: Sequence[object] | None = None,
     repo_url: str | None = None,
     model: str | None = None,
@@ -358,6 +362,12 @@ def run_improver(
         Passed directly to `improve_prompt(..., thinking=thinking)` (Ollama `think` flag).
     web_search:
         Passed directly to `improve_prompt(..., web_search=web_search)` (`ddgs` search).
+    personality:
+        Optional user-configured personality/tone preference.
+    extra_constraints:
+        Optional user-configured extra constraints.
+    reply_structure:
+        Optional user-configured reply structure preference.
     uploads:
         Optional uploaded files (composer `{name, content_b64}` dicts, file paths, or file-like objects).
     repo_url:
@@ -373,11 +383,42 @@ def run_improver(
     base_url, configured_model = get_runtime_llm_config()
     model_id = (model or "").strip() or configured_model
 
+    clean_personality = str(personality or "").strip()
+    clean_constraints = str(extra_constraints or "").strip()
+    clean_structure = str(reply_structure or "").strip()
+
     upload_names, upload_excerpts, upload_warnings = _extract_uploads(uploads)
     effective_request = cleaned_request
+
+    sig_params = inspect.signature(improve_prompt).parameters
+    extra_kwargs: dict[str, object] = {}
+    pref_lines: list[str] = []
+    if clean_personality:
+        if "personality" in sig_params:
+            extra_kwargs["personality"] = clean_personality
+        else:
+            pref_lines.append(f"- Personality: {clean_personality}")
+    if clean_constraints:
+        if "extra_constraints" in sig_params:
+            extra_kwargs["extra_constraints"] = clean_constraints
+        else:
+            pref_lines.append(f"- Extra constraints: {clean_constraints}")
+    if clean_structure:
+        if "reply_structure" in sig_params:
+            extra_kwargs["reply_structure"] = clean_structure
+        else:
+            pref_lines.append(f"- Reply structure: {clean_structure}")
+
+    if pref_lines:
+        effective_request = (
+            f"{effective_request}\n\n"
+            "User prompt preferences:\n"
+            + "\n".join(pref_lines)
+        )
+
     if upload_excerpts:
         effective_request = (
-            f"{cleaned_request}\n\n"
+            f"{effective_request}\n\n"
             "Uploaded document context:\n"
             + "\n\n".join(upload_excerpts)
         )
@@ -392,6 +433,7 @@ def run_improver(
             model=model_id,
             thinking=bool(thinking),
             web_search=bool(web_search),
+            **extra_kwargs,
         )
     except ModuleNotFoundError as exc:
         missing = getattr(exc, "name", None) or str(exc)
@@ -409,6 +451,7 @@ def run_improver(
                 thinking=bool(thinking),
                 web_search=bool(web_search),
                 retrieve_fn=lambda *_args, **_kwargs: [],
+                **extra_kwargs,
             )
         except Exception as inner_exc:
             raise _translate_ollama_error(inner_exc, base_url, model_id) from None
