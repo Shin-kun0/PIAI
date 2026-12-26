@@ -69,20 +69,67 @@ def parse_repo_url(repo_url: str | None) -> tuple[str, str] | None:
     return parse_github_repo(repo_url)
 
 
-def _call_llm_no_think(messages: list[dict[str, str]], model: str) -> str:
-    """Call src.llm.client.LLMClient with thinking disabled (lazy import)."""
-    from src.llm.client import LLMClient, NO_THINK_EXTRA_BODY, resolve_model_name  # lazy import
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
-    client = LLMClient()
-    resolved_model = resolve_model_name(model)
-    if hasattr(client, "chat"):
-        return str(client.chat(messages, model=resolved_model))
-    response = client._client.chat.completions.create(
-        model=resolved_model,
-        messages=messages,
-        extra_body=NO_THINK_EXTRA_BODY,
+
+def strip_thinking_trace(text: str) -> str:
+    """Remove any <think>...</think> reasoning blocks so they never reach validation or output."""
+    if not text:
+        return ""
+    return _THINK_BLOCK_RE.sub("", text).strip()
+
+
+def _call_llm_ollama(
+    messages: list[dict[str, str]],
+    model: str,
+    *,
+    thinking: bool = False,
+) -> str:
+    """Call Ollama native /api/chat with explicit ``think`` flag.
+
+    Returns ONLY ``message.content`` (never ``message.thinking``) and strips any
+    inline ``<think>...</think>`` tags so reasoning text stays out of the final
+    output and validator.
+    """
+    import json
+    import os
+    import urllib.request
+
+    try:
+        from src.llm.client import load_llm_config, resolve_model_name  # lazy import
+
+        cfg = load_llm_config()
+        base = cfg.base_url.rstrip("/")
+        timeout = cfg.timeout
+        resolved_model = resolve_model_name(model)
+    except ImportError:
+        base = (os.getenv("LLM_BASE_URL") or "http://localhost:11434").rstrip("/")
+        timeout = 60.0
+        _map = {"base": "qwen3.5:4b", "tuned": "piai-tuned"}
+        resolved_model = _map.get((model or "base").strip().lower(), (model or "qwen3.5:4b").strip())
+
+    if base.endswith("/v1"):
+        base = base[:-3]
+    url = f"{base}/api/chat"
+
+    payload = json.dumps(
+        {
+            "model": resolved_model,
+            "messages": messages,
+            "stream": False,
+            "think": bool(thinking),
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
     )
-    return str(response.choices[0].message.content or "")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    content = str((data.get("message") or {}).get("content") or "")
+    return strip_thinking_trace(content)
 
 
 def improve_prompt(
@@ -92,25 +139,32 @@ def improve_prompt(
     repo_url: str | None = None,
     model: str = "base",
     *,
+    thinking: bool = False,
+    web_search: bool = False,
     github_repo: str | None = None,
     prompt_config: str = "b",
     k: int = 5,
     retrieve_fn: Callable[..., list[Chunk]] | None = None,
     query_patterns_fn: Callable[[str, str], list[PatternRecord]] | None = None,
     fetch_repo_fn: Callable[[str, str], RepoContext] | None = None,
-    llm_callable: Callable[[list[dict[str, str]], str], str] | None = None,
+    web_search_fn: Callable[[str, int], tuple[list[dict[str, str]], str | None]] | None = None,
+    llm_callable: Callable[..., str] | None = None,
 ) -> ImprovedPrompt:
     """Run the end-to-end Prompt Improver pipeline.
 
     Steps:
     1. Language & task-type routing.
-    2. Retrieve chunks, query SQLite patterns, and optionally fetch GitHub repo context.
-    3. Build EvidencePack with stable D#/DB#/API1 IDs and planted-instruction warnings.
-    4. Select Prompt Config A or B and call the LLM with thinking disabled.
-    5. Validate output (7 headers in order, cited IDs exist, language match).
+    2. Retrieve chunks, query SQLite patterns, optionally fetch GitHub repo context and `ddgs` web search.
+    3. Build EvidencePack with stable D#/DB#/API# IDs and planted-instruction warnings.
+    4. Select Prompt Config A or B and call the LLM with ``thinking`` passed to Ollama's ``think`` flag.
+    5. Strip any reasoning trace, then validate output (7 headers in order, cited IDs exist, language match).
     6. On validation failure, retry once with a repair instruction; if still invalid,
-       return the output with a clear note in ``limitations``.
+       return the output with a clear note in ``limitations`` and ``warnings``.
     """
+    from src.safety.injection import detect_planted_instructions
+    from src.sources.web_search import search_web as default_search_web
+    from src.types import EvidenceItem
+
     effective_lang = route_language(request, lang)
     task_type = route_task_type(request)
     session_id = uploads[0] if uploads else None
@@ -118,7 +172,19 @@ def improve_prompt(
     _retrieve = retrieve_fn or default_retrieve
     _query_patterns = query_patterns_fn or default_query_patterns
     _fetch_repo = fetch_repo_fn or default_fetch_repo_context
-    _llm = llm_callable or _call_llm_no_think
+    _search_web = web_search_fn or default_search_web
+
+    def _invoke_llm(msgs: list[dict[str, str]]) -> str:
+        if llm_callable is not None:
+            import inspect
+
+            sig = inspect.signature(llm_callable)
+            if "thinking" in sig.parameters:
+                raw = llm_callable(msgs, model, thinking=thinking)
+            else:
+                raw = llm_callable(msgs, model)
+            return strip_thinking_trace(str(raw))
+        return _call_llm_ollama(msgs, model, thinking=thinking)
 
     chunks = _retrieve(request, k, effective_lang, session_id=session_id)
     records = filter_technique_records(_query_patterns(task_type, effective_lang))
@@ -131,17 +197,46 @@ def improve_prompt(
 
     evidence_pack = build_evidence_pack(chunks, records, repo_context)
 
+    sources: list[dict[str, str]] = []
+    if repo_context is not None and not repo_context.error and repo_context.url:
+        sources.append({"title": f"{repo_context.owner}/{repo_context.repo}", "url": repo_context.url})
+
+    extra_warnings: list[str] = []
+    if web_search:
+        web_results, web_warning = _search_web(request, 3)
+        if web_warning:
+            extra_warnings.append(web_warning)
+        next_api_idx = 2 if "API1" in evidence_pack.items else 1
+        for item in web_results:
+            eid = f"API{next_api_idx}"
+            next_api_idx += 1
+            title = str(item.get("title") or "").strip()
+            url = str(item.get("url") or "").strip()
+            snippet = str(item.get("snippet") or "").strip()
+            evidence_pack.items[eid] = EvidenceItem(
+                id=eid,
+                source_type="api",
+                label=f"web:{title or url}",
+                content=f"{title}: {snippet} ({url})" if url else f"{title}: {snippet}",
+                metadata={"url": url, "title": title, "origin": "ddgs"},
+            )
+            sources.append({"title": title or url, "url": url})
+        # Re-run planted-instruction scan to catch any injected instructions in web snippets
+        for w in detect_planted_instructions(evidence_pack):
+            if w not in evidence_pack.warnings:
+                evidence_pack.warnings.append(w)
+
     cfg_key = (prompt_config or "b").strip().lower()
     if cfg_key == "a":
         messages = config_a.build_messages(request, effective_lang, evidence_pack)
     else:
         messages = config_b.build_messages(request, effective_lang, evidence_pack)
 
-    raw_output = _llm(messages, model)
+    raw_output = _invoke_llm(messages)
     allowed_ids = set(evidence_pack.ids())
     reasons = validate_output(raw_output, effective_lang, allowed_ids=allowed_ids)
 
-    limitations: list[str] = []
+    limitations: list[str] = list(extra_warnings)
     if reasons:
         logger.warning("Output validation failed (%s); retrying once with repair instruction.", "; ".join(reasons))
         repair_instruction = (
@@ -155,11 +250,14 @@ def improve_prompt(
             {"role": "assistant", "content": raw_output},
             {"role": "user", "content": repair_instruction},
         ]
-        raw_output = _llm(repair_messages, model)
+        raw_output = _invoke_llm(repair_messages)
         reasons_after_retry = validate_output(raw_output, effective_lang, allowed_ids=allowed_ids)
         if reasons_after_retry:
             limitations.append(
                 f"Output validation still reported issues after repair retry: {'; '.join(reasons_after_retry)}"
             )
 
-    return parse_improved_prompt(raw_output, evidence_pack, limitations=limitations)
+    result = parse_improved_prompt(raw_output, evidence_pack, limitations=limitations)
+    result.sources = sources
+    result.warnings = list(result.limitations)
+    return result
