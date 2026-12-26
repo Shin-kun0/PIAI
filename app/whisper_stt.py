@@ -17,6 +17,7 @@ import streamlit as st
 WHISPER_MODEL_SIZE = "small"
 WHISPER_DEVICE = "cpu"
 WHISPER_COMPUTE_TYPE = "int8"
+LOCAL_WHISPER_DIR = Path(__file__).resolve().parent.parent / "models" / "faster-whisper-small"
 
 
 class TranscriptionError(RuntimeError):
@@ -38,6 +39,13 @@ def load_whisper_model(
             "Install it with `pip install faster-whisper`."
         ) from exc
 
+    if (LOCAL_WHISPER_DIR / "model.bin").is_file():
+        return WhisperModel(
+            str(LOCAL_WHISPER_DIR),
+            device=device,
+            compute_type=compute_type,
+            local_files_only=True,
+        )
     return WhisperModel(model_size, device=device, compute_type=compute_type)
 
 
