@@ -146,21 +146,28 @@ def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> No
         )
 
     composer_queue: list[ComposerResult] = []
+    sidebar_action_queue: list[dict[str, str]] = []
 
     def fake_composer(**kwargs: object) -> ComposerResult:
         if composer_queue:
             return composer_queue.pop(0)
         return ComposerResult(submitted=False)
 
+    def fake_sidebar_chats(*args: object, **kwargs: object) -> dict[str, str] | None:
+        if sidebar_action_queue:
+            return sidebar_action_queue.pop(0)
+        return None
+
     with (
         patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
         patch("app.backend.run_improver", side_effect=fake_run_improver),
         patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
+        patch("app.sidebar_chats.render_sidebar_chats", side_effect=fake_sidebar_chats),
     ):
         at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
         assert not at.exception
 
-        # Submit a Turkish prompt -> uses default tuned model, auto-detects 'tr', and saves
+        # Submit a Turkish prompt -> uses default model, auto-detects 'tr', and saves
         assert len(at.sidebar.radio) == 0
         composer_queue.append(
             ComposerResult(text="bana güzel bir ejderha hikayesi yaz", submitted=True)
@@ -174,22 +181,32 @@ def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> No
         assert saved[0]["model"] == "piai-v2"
         assert saved[0]["language"] == "tr"
 
+        # Pin and rename via right-click context actions
+        sidebar_action_queue.append({"type": "toggle_pin", "id": chat_id})
+        at.run()
+        assert not at.exception
+        assert load_chats(path=chats_file)[0]["pinned"] is True
+
+        sidebar_action_queue.append({"type": "rename", "id": chat_id, "title": "Dragon Story"})
+        at.run()
+        assert not at.exception
+        assert load_chats(path=chats_file)[0]["title"] == "Dragon Story"
+
         # Start a new chat
         at.button(key="new_chat_button").click().run()
         assert at.session_state["messages"] == []
 
-        # Reload saved chat from sidebar Recent chats -> restores messages (no model/language widgets)
-        at.button(key=f"history_select_{chat_id}").click().run()
+        # Reload saved chat from sidebar Recent chats -> restores messages
+        sidebar_action_queue.append({"type": "select", "id": chat_id})
+        at.run()
         assert not at.exception
         assert len(at.session_state["messages"]) == 2
         assert len(at.sidebar.selectbox) == 0
         assert len(at.sidebar.radio) == 0
 
-        # Two-click delete confirmation
-        at.button(key=f"history_delete_{chat_id}").click().run()
-        assert not at.exception
-        assert len(load_chats(path=chats_file)) == 1
-        at.button(key=f"history_confirm_delete_{chat_id}").click().run()
+        # Delete via confirmed right-click delete action
+        sidebar_action_queue.append({"type": "delete", "id": chat_id})
+        at.run()
         assert not at.exception
         assert load_chats(path=chats_file) == []
         assert at.session_state["messages"] == []

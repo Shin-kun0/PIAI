@@ -275,8 +275,9 @@ def test_settings_page_sends_personality_constraints_structure_and_resets(tmp_pa
         at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
         assert not at.exception
 
-        # Open Settings page from sidebar
-        at.sidebar.button(key="nav_settings_button").click().run()
+        # Open Settings page from top-right gear icon button (NOT in sidebar)
+        assert not any(b.key == "nav_settings_button" for b in at.sidebar.button)
+        at.button(key="nav_settings_button").click().run()
         assert not at.exception
         assert at.session_state["active_page"] == "settings"
 
@@ -304,7 +305,7 @@ def test_settings_page_sends_personality_constraints_structure_and_resets(tmp_pa
         assert calls[0]["reply_structure"] == "Summary then numbered steps"
 
         # Open Settings and click Reset -> clears all 3 fields and persists reset
-        at.sidebar.button(key="nav_settings_button").click().run()
+        at.button(key="nav_settings_button").click().run()
         at.button(key="settings_reset_button").click().run()
         assert not at.exception
         assert at.text_area(key="setting_personality").value == ""
@@ -315,3 +316,27 @@ def test_settings_page_sends_personality_constraints_structure_and_resets(tmp_pa
             "extra_constraints": "",
             "reply_structure": "",
         }
+
+
+def test_welcome_copy_disclaimer_and_claude_sidebar_contracts(tmp_path: Path) -> None:
+    """Welcome title is simplified, subtitle removed, disclaimer shown under input, and right-click menu exists."""
+    from app.sidebar_chats import _CHATS_HTML, _CHATS_JS
+
+    chats_file = tmp_path / "chats.json"
+    with patch("app.history_store.DEFAULT_CHATS_FILE", chats_file):
+        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        assert not at.exception
+
+        all_md = "\n".join(m.value for m in at.markdown)
+        assert "Improve your prompt" in all_md
+        assert "What prompt would you like to improve" not in all_md
+        assert 'class="pi-welcome-sub"' not in all_md
+        assert "Share a rough task or draft below" not in all_md
+        assert "This model was designed for a university project. It could be not as accurate as you expect." in all_md
+
+    # Right-click context menu has Pin, Rename, Delete with Confirm/Cancel confirmation
+    assert 'id="ctx-pin"' in _CHATS_HTML
+    assert 'id="ctx-rename"' in _CHATS_HTML
+    assert 'id="ctx-delete"' in _CHATS_HTML
+    assert "oncontextmenu" in _CHATS_JS
+    assert "Delete chat?" in _CHATS_JS

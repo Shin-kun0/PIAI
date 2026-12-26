@@ -191,11 +191,16 @@ def test_reloaded_saved_chat_has_working_actions_and_known_metadata_only(tmp_pat
         path=chats_file,
     )
 
-    with patch("app.history_store.DEFAULT_CHATS_FILE", chats_file):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
-        assert not at.exception
+    sidebar_actions: list[dict[str, str]] = [{"type": "select", "id": "saved-1"}]
 
-        at.button(key="history_select_saved-1").click().run()
+    def fake_sidebar_chats(*args: object, **kwargs: object) -> dict[str, str] | None:
+        return sidebar_actions.pop(0) if sidebar_actions else None
+
+    with (
+        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
+        patch("app.sidebar_chats.render_sidebar_chats", side_effect=fake_sidebar_chats),
+    ):
+        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
         assert not at.exception
 
         assert len(at.code) == 1

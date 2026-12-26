@@ -198,15 +198,39 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stExpandSidebarButton"] button,
         [data-testid="stSidebarCollapseButton"] button,
         [data-testid="collapsedControl"] button {{
-            color: var(--text) !important;
+            position: relative;
+            width: 36px !important;
+            height: 36px !important;
+            min-width: 36px !important;
+            min-height: 36px !important;
+            padding: 0 !important;
+            border-radius: 10px !important;
+            color: var(--accent) !important;
             background-color: transparent !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
         }}
-        [data-testid="stMainMenuButton"]:hover,
-        [data-testid="stToolbarActionButton"]:hover,
+        [data-testid="stExpandSidebarButton"] button > *,
+        [data-testid="stSidebarCollapseButton"] button > *,
+        [data-testid="collapsedControl"] button > * {{
+            display: none !important;
+        }}
+        [data-testid="stExpandSidebarButton"] button::before,
+        [data-testid="stSidebarCollapseButton"] button::before,
+        [data-testid="collapsedControl"] button::before {{
+            content: "";
+            display: block;
+            width: 22px;
+            height: 22px;
+            background-color: var(--accent);
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.7'%3E%3Cpath d='M21 13.5V10c0-.93 0-1.395-.102-1.776a3 3 0 0 0-2.122-2.122C18.396 6 17.93 6 17 6m-3.5 15H9c-2.828 0-4.243 0-5.121-.879C3 19.243 3 17.828 3 15v-5c0-.93 0-1.395.102-1.776a3 3 0 0 1 2.122-2.122C5.605 6 6.07 6 7 6'/%3E%3Cpath d='M14.224 9.89L12 9l-2.224.89a1.54 1.54 0 0 1-2.068-1.057L7 6l.772-2.316A1 1 0 0 1 8.721 3h6.558a1 1 0 0 1 .949.684L17 6l-.708 2.833a1.54 1.54 0 0 1-2.068 1.057M12 9l4-5.5M12 9L8 3.5M12 9v5m7.5 3.938V19.5m0 0v1.563m0-1.563h-1.25m1.25 0h1.25m1.25 0l-1.084-.361a1.67 1.67 0 0 1-1.055-1.055L19.5 17l-.361 1.084a1.67 1.67 0 0 1-1.055 1.055L17 19.5l1.084.361c.498.166.889.557 1.055 1.055L19.5 22l.361-1.084a1.67 1.67 0 0 1 1.055-1.055z'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.7'%3E%3Cpath d='M21 13.5V10c0-.93 0-1.395-.102-1.776a3 3 0 0 0-2.122-2.122C18.396 6 17.93 6 17 6m-3.5 15H9c-2.828 0-4.243 0-5.121-.879C3 19.243 3 17.828 3 15v-5c0-.93 0-1.395.102-1.776a3 3 0 0 1 2.122-2.122C5.605 6 6.07 6 7 6'/%3E%3Cpath d='M14.224 9.89L12 9l-2.224.89a1.54 1.54 0 0 1-2.068-1.057L7 6l.772-2.316A1 1 0 0 1 8.721 3h6.558a1 1 0 0 1 .949.684L17 6l-.708 2.833a1.54 1.54 0 0 1-2.068 1.057M12 9l4-5.5M12 9L8 3.5M12 9v5m7.5 3.938V19.5m0 0v1.563m0-1.563h-1.25m1.25 0h1.25m1.25 0l-1.084-.361a1.67 1.67 0 0 1-1.055-1.055L19.5 17l-.361 1.084a1.67 1.67 0 0 1-1.055 1.055L17 19.5l1.084.361c.498.166.889.557 1.055 1.055L19.5 22l.361-1.084a1.67 1.67 0 0 1 1.055-1.055z'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain;
+        }}
         [data-testid="stExpandSidebarButton"] button:hover,
-        [data-testid="stSidebarCollapseButton"] button:hover {{
+        [data-testid="stSidebarCollapseButton"] button:hover,
+        [data-testid="collapsedControl"] button:hover {{
             background-color: var(--surface-hover) !important;
-            color: var(--text) !important;
         }}
         [data-testid="stMainMenuPopover"],
         [data-testid="stMainMenuList"] {{
@@ -228,7 +252,7 @@ def apply_theme(mode: str = "system") -> str:
             border-color: var(--border) !important;
         }}
 
-        /* Top-right icon-only three-way theme switcher pill */
+        /* Top-right controls: Settings gear pill + three-way theme switcher pill */
         .st-key-pi_theme_switcher {{
             position: fixed;
             top: 10px;
@@ -236,6 +260,46 @@ def apply_theme(mode: str = "system") -> str:
             z-index: 1000010;
             width: fit-content !important;
             max-width: calc(100vw - 72px);
+        }}
+        .st-key-nav_settings_button {{
+            width: fit-content !important;
+        }}
+        .st-key-nav_settings_button button {{
+            width: 38px !important;
+            height: 38px !important;
+            min-width: 38px !important;
+            min-height: 38px !important;
+            padding: 0 !important;
+            border-radius: 999px !important;
+            background-color: var(--surface) !important;
+            border: 1px solid var(--border) !important;
+            color: var(--muted) !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition);
+        }}
+        .st-key-nav_settings_button button:hover {{
+            background-color: var(--surface-hover) !important;
+            border-color: var(--border-strong) !important;
+            color: var(--text) !important;
+        }}
+        .st-key-nav_settings_button button[kind="primary"] {{
+            background-color: var(--accent) !important;
+            border-color: var(--accent) !important;
+            color: var(--on-accent) !important;
+        }}
+        .st-key-pi_disclaimer_box {{
+            max-width: 760px;
+            margin: 0 auto;
+        }}
+        .pi-disclaimer {{
+            text-align: center;
+            font-size: 0.76rem;
+            color: var(--muted);
+            margin-top: 0.25rem;
+            margin-bottom: 0.1rem;
+            line-height: 1.35;
         }}
         .st-key-ui_theme_mode,
         .st-key-ui_theme_mode [data-testid="stButtonGroup"] {{

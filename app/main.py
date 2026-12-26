@@ -36,9 +36,12 @@ from app.history_store import (
     delete_chat,
     get_chat,
     load_chats,
+    rename_chat,
     save_chat,
+    toggle_pin_chat,
 )
 from app.lang_detect import detect_language
+from app.sidebar_chats import render_sidebar_chats
 from app.theme import apply_theme, normalize_theme_mode
 from app.ui_prefs import (
     load_prompt_settings,
@@ -80,10 +83,10 @@ THEME_ICONS: dict[str, str] = {
 
 UI_COPY: dict[str, dict[str, object]] = {
     "en": {
-        "welcome_title": "What prompt would you like to improve?",
-        "welcome_subtitle": (
-            "Share a rough task or draft below and I will rewrite it into a clear, "
-            "structured prompt ready for any LLM."
+        "welcome_title": "Improve your prompt",
+        "disclaimer": (
+            "This model was designed for a university project. "
+            "It could be not as accurate as you expect."
         ),
         "examples_heading": "Try an example",
         "chat_placeholder": "Describe your task or paste a draft prompt…",
@@ -302,7 +305,7 @@ def _confirm_delete_chat(chat_id: str) -> None:
 
 
 def _render_recent_chats() -> None:
-    """Render the Recent chats list in the sidebar under New chat."""
+    """Render Claude-style borderless Recent chats list with right-click Pin/Rename/Delete."""
     st.caption("Recent chats")
 
     recent_chats: list[dict[str, object]] = []
@@ -318,58 +321,53 @@ def _render_recent_chats() -> None:
         st.caption("No saved chats yet.")
         return
 
-    active_id = st.session_state.active_chat_id
-    confirm_id = st.session_state.confirm_delete_chat_id
+    action = render_sidebar_chats(
+        recent_chats,
+        active_id=st.session_state.active_chat_id,
+        key="sidebar_chat_list",
+    )
+    if not action:
+        return
 
-    for chat in recent_chats:
-        chat_id = str(chat["id"])
-        title = str(chat.get("title") or "Untitled chat")
-        is_active = chat_id == active_id
-
-        col_select, col_del = st.columns([5, 1], gap="small")
-        with col_select:
-            st.button(
-                title,
-                key=f"history_select_{chat_id}",
-                type="primary" if is_active else "secondary",
-                width="stretch",
-                on_click=_load_saved_chat,
-                args=(chat_id,),
-            )
-        with col_del:
-            st.button(
-                "",
-                icon=":material/delete:",
-                key=f"history_delete_{chat_id}",
-                help="Delete chat",
-                width="stretch",
-                on_click=_request_delete_chat,
-                args=(chat_id,),
-            )
-
-        if confirm_id == chat_id:
-            c_confirm, c_cancel = st.columns(2, gap="small")
-            with c_confirm:
-                st.button(
-                    "Confirm",
-                    key=f"history_confirm_delete_{chat_id}",
-                    type="primary",
-                    width="stretch",
-                    on_click=_confirm_delete_chat,
-                    args=(chat_id,),
-                )
-            with c_cancel:
-                st.button(
-                    "Cancel",
-                    key=f"history_cancel_delete_{chat_id}",
-                    width="stretch",
-                    on_click=_cancel_delete_chat,
-                )
+    act_type = action.get("type")
+    chat_id = action.get("id", "")
+    if act_type == "select":
+        _load_saved_chat(chat_id)
+        st.rerun()
+    elif act_type == "toggle_pin":
+        try:
+            toggle_pin_chat(chat_id)
+            st.session_state.history_warning = None
+        except Exception:
+            st.session_state.history_warning = "Could not update pinned state."
+        st.rerun()
+    elif act_type == "rename":
+        new_title = action.get("title", "").strip()
+        if new_title:
+            try:
+                rename_chat(chat_id, new_title)
+                st.session_state.history_warning = None
+            except Exception:
+                st.session_state.history_warning = "Could not rename chat."
+        st.rerun()
+    elif act_type == "delete":
+        _confirm_delete_chat(chat_id)
+        st.rerun()
 
 
 def _render_theme_switcher() -> None:
-    """Render the icon-only System/Dark/Light pill pinned at the top-right."""
-    with st.container(key="pi_theme_switcher"):
+    """Render the Settings gear pill (left) and System/Dark/Light pill pinned at the top-right."""
+    is_settings = st.session_state.get("active_page") == "settings"
+    with st.container(key="pi_theme_switcher", horizontal=True, vertical_alignment="center"):
+        st.button(
+            "",
+            icon=":material/settings:",
+            key="nav_settings_button",
+            type="primary" if is_settings else "secondary",
+            help="Back to chat" if is_settings else "Settings",
+            on_click=_open_page,
+            args=("chat" if is_settings else "settings",),
+        )
         st.segmented_control(
             "Theme",
             options=["system", "dark", "light"],
@@ -397,16 +395,6 @@ def _render_sidebar() -> str:
             key="new_chat_button",
             width="stretch",
             on_click=_reset_chat,
-        )
-
-        is_settings = st.session_state.active_page == "settings"
-        st.button(
-            "Back to chat" if is_settings else "Settings",
-            icon=":material/arrow_back:" if is_settings else ":material/settings:",
-            key="nav_settings_button",
-            width="stretch",
-            on_click=_open_page,
-            args=("chat" if is_settings else "settings",),
         )
 
         _render_recent_chats()
@@ -681,7 +669,6 @@ def _render_welcome() -> None:
     copy = UI_COPY["en"]
     model_label = escape(get_configured_model_id())
     welcome_title = escape(str(copy["welcome_title"]))
-    welcome_subtitle = escape(str(copy["welcome_subtitle"]))
     examples_heading = escape(str(copy["examples_heading"]))
 
     st.markdown(
@@ -689,7 +676,6 @@ def _render_welcome() -> None:
         <div class="pi-welcome">
             <div class="pi-welcome-mark" aria-hidden="true">{LOGO_SVG}</div>
             <div class="pi-welcome-title">{welcome_title}</div>
-            <div class="pi-welcome-sub">{welcome_subtitle}</div>
             <div class="pi-pill-row" aria-label="Active configuration">
                 <span class="pi-pill">
                     <span class="pi-pill-dot pi-pill-dot--model" aria-hidden="true"></span>
@@ -1003,6 +989,10 @@ def main() -> None:
             web_search=web_search,
             disabled=bool(st.session_state.is_generating),
             key="chat_composer",
+        )
+        st.markdown(
+            f'<div class="pi-disclaimer">{escape(str(UI_COPY["en"]["disclaimer"]))}</div>',
+            unsafe_allow_html=True,
         )
     thinking = composer.thinking
     web_search = composer.web_search
