@@ -55,6 +55,19 @@ _CHATS_CSS = """\
   gap: 2px;
   width: 100%;
 }
+.pi-section-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--st-text-color, #F1EFF8);
+  opacity: 0.55;
+  padding: 0.45rem 0.55rem 0.2rem;
+  user-select: none;
+}
+.pi-section-label:first-child {
+  padding-top: 0.1rem;
+}
 .pi-chat-row {
   display: flex;
   align-items: center;
@@ -237,7 +250,26 @@ export default function (component) {
 
   const renderList = () => {
     listEl.innerHTML = "";
-    for (const chat of chats) {
+    const pinnedChats = chats.filter((c) => Boolean(c.pinned));
+    const recentChats = chats.filter((c) => !c.pinned);
+
+    const sections = [];
+    if (pinnedChats.length > 0) {
+      sections.push({ label: "Pinned", items: pinnedChats });
+      if (recentChats.length > 0) {
+        sections.push({ label: "Recents", items: recentChats });
+      }
+    } else if (recentChats.length > 0) {
+      sections.push({ label: "Recents", items: recentChats });
+    }
+
+    for (const section of sections) {
+      const heading = document.createElement("div");
+      heading.className = "pi-section-label";
+      heading.textContent = section.label;
+      listEl.appendChild(heading);
+
+      for (const chat of section.items) {
       if (state.renamingId === chat.id) {
         const wrap = document.createElement("div");
         wrap.className = "pi-rename-wrap";
@@ -350,6 +382,7 @@ export default function (component) {
         bar.appendChild(msg);
         bar.appendChild(actions);
         listEl.appendChild(bar);
+      }
       }
     }
   };

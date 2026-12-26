@@ -275,11 +275,11 @@ def test_settings_page_sends_personality_constraints_structure_and_resets(logged
         at = logged_in_session.open_app()
         assert not at.exception
 
-        # Open Settings page from top-right gear icon button (NOT in sidebar)
-        assert not any(b.key == "nav_settings_button" for b in at.sidebar.button)
-        at.button(key="nav_settings_button").click().run()
+        # Open Account & Settings page from single top-right Account icon (no separate Settings icon)
+        assert not any(b.key == "nav_settings_button" for b in at.button)
+        at.button(key="nav_account_button").click().run()
         assert not at.exception
-        assert at.session_state["active_page"] == "settings"
+        assert at.session_state["active_page"] == "account"
 
         # Fill Personality, Constraints, Reply structure
         at.text_area(key="setting_personality").set_value("Direct senior architect").run()
@@ -304,8 +304,8 @@ def test_settings_page_sends_personality_constraints_structure_and_resets(logged
         assert calls[0]["extra_constraints"] == "Under 200 words; no jargon"
         assert calls[0]["reply_structure"] == "Summary then numbered steps"
 
-        # Open Settings and click Reset -> clears all 3 fields and persists reset
-        at.button(key="nav_settings_button").click().run()
+        # Open Account & Settings and click Reset -> clears all 3 fields and persists reset
+        at.button(key="nav_account_button").click().run()
         at.button(key="settings_reset_button").click().run()
         assert not at.exception
         assert at.text_area(key="setting_personality").value == ""
@@ -350,7 +350,8 @@ def test_piai_branding_chase_loader_and_dot_grid_contracts(logged_in_session) ->
     assert not at.exception
     all_md = "\n".join(m.value for m in at.markdown)
     assert "Prompt Improver" not in all_md
-    assert "> PIAI</div>" in all_md or "</span> PIAI</div>" in all_md
+    assert 'content: "PIAI"' in all_md
+    assert "pi-sidebar-brand" not in all_md.split("</style>", 1)[-1]
 
     # Chase-text loader renders only PIAI characters + reduced motion CSS
     assert "pi-chase-loader" in CHASE_LOADER_HTML

@@ -379,11 +379,10 @@ def _confirm_delete_chat(chat_id: str) -> None:
 
 
 def _render_recent_chats() -> None:
-    """Render Claude-style borderless Recent chats list for the logged-in user."""
+    """Render Claude-style borderless Pinned & Recents chat list for the logged-in user."""
     user_id = _current_user_id()
     if user_id is None:
         return
-    st.caption("Recent chats")
 
     recent_chats: list[dict[str, object]] = []
     try:
@@ -433,10 +432,9 @@ def _render_recent_chats() -> None:
 
 
 def _render_theme_switcher() -> None:
-    """Render Account pill, Settings gear pill, and System/Dark/Light pill at the top-right."""
+    """Render the single Account icon pill (left) and System/Dark/Light pill at the top-right."""
     user = st.session_state.get("auth_user")
-    is_settings = st.session_state.get("active_page") == "settings"
-    is_account = st.session_state.get("active_page") == "account"
+    is_account = st.session_state.get("active_page") in ("account", "settings")
     with st.container(key="pi_theme_switcher", horizontal=True, vertical_alignment="center"):
         if isinstance(user, dict):
             st.button(
@@ -444,18 +442,9 @@ def _render_theme_switcher() -> None:
                 icon=":material/person:",
                 key="nav_account_button",
                 type="primary" if is_account else "secondary",
-                help=f"Account ({user.get('username', '')})",
+                help=f"Account & Settings ({user.get('username', '')})",
                 on_click=_open_page,
                 args=("chat" if is_account else "account",),
-            )
-            st.button(
-                "",
-                icon=":material/settings:",
-                key="nav_settings_button",
-                type="primary" if is_settings else "secondary",
-                help="Back to chat" if is_settings else "Settings",
-                on_click=_open_page,
-                args=("chat" if is_settings else "settings",),
             )
         st.segmented_control(
             "Theme",
@@ -473,12 +462,6 @@ def _render_theme_switcher() -> None:
 def _render_sidebar() -> str:
     """Render sidebar controls and return repo_url."""
     with st.sidebar:
-        st.markdown(
-            f'<div class="pi-sidebar-brand"><span>{LOGO_SVG}</span> PIAI</div>'
-            '<div class="pi-sidebar-tagline">PIAI · Local &amp; OpenAI-compatible</div>',
-            unsafe_allow_html=True,
-        )
-
         st.button(
             "＋ New chat",
             key="new_chat_button",
@@ -694,11 +677,11 @@ def _render_generated_prompt_panel(
 
 
 def _render_account_page() -> None:
-    """Render the Account page for Sign up, Log in, and Log out (local SQLite accounts)."""
+    """Render the Account page: Sign up / Log in card when logged out, or Account + Settings when logged in."""
     user = st.session_state.get("auth_user")
 
     if isinstance(user, dict):
-        st.header("Account")
+        st.header("Account & Settings")
         with st.container(border=True, key="pi_account_panel"):
             st.markdown(f"Signed in as **{escape(str(user.get('username') or ''))}**")
             st.caption("Your chat history, generated prompts, and settings are stored privately for this account.")
@@ -721,56 +704,131 @@ def _render_account_page() -> None:
                     on_click=_open_page,
                     args=("chat",),
                 )
+
+        st.subheader("Prompt Settings")
+        st.caption(
+            "Customize how prompts are generated. These preferences are sent with every request "
+            "as personality, extra_constraints, and reply_structure."
+        )
+        current_settings = st.session_state.prompt_settings
+        if "setting_personality" not in st.session_state:
+            st.session_state.setting_personality = current_settings["personality"]
+        if "setting_extra_constraints" not in st.session_state:
+            st.session_state.setting_extra_constraints = current_settings["extra_constraints"]
+        if "setting_reply_structure" not in st.session_state:
+            st.session_state.setting_reply_structure = current_settings["reply_structure"]
+
+        with st.container(border=True, key="pi_settings_panel"):
+            st.text_area(
+                "Personality",
+                key="setting_personality",
+                placeholder="e.g., Concise senior software architect, direct and pragmatic",
+                help="Tone or persona guidance for the generated prompt.",
+                on_change=_on_settings_change,
+            )
+            st.text_area(
+                "Constraints",
+                key="setting_extra_constraints",
+                placeholder="e.g., Avoid jargon; require concrete examples; stay under 300 words",
+                help="Extra rules or boundaries to include in generated prompts.",
+                on_change=_on_settings_change,
+            )
+            st.text_area(
+                "Reply structure",
+                key="setting_reply_structure",
+                placeholder="e.g., Start with a 2-sentence summary, then numbered steps and a checklist",
+                help="Preferred formatting or section structure for replies.",
+                on_change=_on_settings_change,
+            )
+
+            c_reset, c_chat = st.columns([1, 1], gap="small")
+            with c_reset:
+                st.button(
+                    "Reset to defaults",
+                    icon=":material/restart_alt:",
+                    key="settings_reset_button",
+                    width="stretch",
+                    on_click=_reset_prompt_settings,
+                )
+            with c_chat:
+                st.button(
+                    "Back to chat",
+                    icon=":material/chat:",
+                    key="settings_back_button",
+                    type="primary",
+                    width="stretch",
+                    on_click=_open_page,
+                    args=("chat",),
+                )
         return
 
-    st.markdown(
-        f'<div class="pi-welcome"><div class="pi-welcome-mark" aria-hidden="true">{LOGO_SVG}</div>'
-        '<div class="pi-welcome-title">PIAI</div></div>',
-        unsafe_allow_html=True,
-    )
+    with st.container(border=True, key="pi_auth_card"):
+        st.markdown(
+            '<div class="pi-auth-title">Back to PIAI</div>'
+            '<div class="pi-auth-sub">Sign in or create a local account to continue</div>',
+            unsafe_allow_html=True,
+        )
 
-    tab_login, tab_signup = st.tabs(["Log in", "Sign up"])
+        tab_login, tab_signup = st.tabs(["Log in", "Sign up"])
 
-    with tab_login:
-        with st.form("login_form"):
-            login_user = st.text_input("Username", key="login_username", autocomplete="username")
-            login_pass = st.text_input(
-                "Password",
-                type="password",
-                key="login_password",
-                autocomplete="current-password",
-            )
-            submitted = st.form_submit_button(
-                "Log in", key="login_submit_button", type="primary", width="stretch"
-            )
-            if submitted:
-                authed = authenticate_user(login_user, login_pass)
-                if authed is None:
-                    st.error("Invalid username or password.")
-                else:
-                    _complete_login(authed)
-                    st.rerun()
+        with tab_login:
+            with st.form("login_form", border=False):
+                login_user = st.text_input(
+                    "Username",
+                    key="login_username",
+                    placeholder="Username",
+                    label_visibility="collapsed",
+                    autocomplete="username",
+                )
+                login_pass = st.text_input(
+                    "Password",
+                    type="password",
+                    key="login_password",
+                    placeholder="Password",
+                    label_visibility="collapsed",
+                    autocomplete="current-password",
+                )
+                st.markdown('<div class="pi-auth-oauth-spacer" aria-hidden="true"></div>', unsafe_allow_html=True)
+                submitted = st.form_submit_button(
+                    "Log in", key="login_submit_button", type="primary", width="stretch"
+                )
+                if submitted:
+                    authed = authenticate_user(login_user, login_pass)
+                    if authed is None:
+                        st.error("Invalid username or password.")
+                    else:
+                        _complete_login(authed)
+                        st.rerun()
 
-    with tab_signup:
-        with st.form("signup_form"):
-            signup_user = st.text_input("Username", key="signup_username", autocomplete="username")
-            signup_pass = st.text_input(
-                "Password",
-                type="password",
-                key="signup_password",
-                autocomplete="new-password",
-            )
-            submitted = st.form_submit_button(
-                "Create account", key="signup_submit_button", type="primary", width="stretch"
-            )
-            if submitted:
-                try:
-                    created = create_user(signup_user, signup_pass)
-                except AccountError as exc:
-                    st.error(str(exc))
-                else:
-                    _complete_login(created)
-                    st.rerun()
+        with tab_signup:
+            with st.form("signup_form", border=False):
+                signup_user = st.text_input(
+                    "Username",
+                    key="signup_username",
+                    placeholder="Username",
+                    label_visibility="collapsed",
+                    autocomplete="username",
+                )
+                signup_pass = st.text_input(
+                    "Password",
+                    type="password",
+                    key="signup_password",
+                    placeholder="Password",
+                    label_visibility="collapsed",
+                    autocomplete="new-password",
+                )
+                st.markdown('<div class="pi-auth-oauth-spacer" aria-hidden="true"></div>', unsafe_allow_html=True)
+                submitted = st.form_submit_button(
+                    "Create account", key="signup_submit_button", type="primary", width="stretch"
+                )
+                if submitted:
+                    try:
+                        created = create_user(signup_user, signup_pass)
+                    except AccountError as exc:
+                        st.error(str(exc))
+                    else:
+                        _complete_login(created)
+                        st.rerun()
 
 
 def _render_settings_page() -> None:
@@ -1061,12 +1119,8 @@ def main() -> None:
 
     repo_url = _render_sidebar()
 
-    if st.session_state.active_page == "account":
+    if st.session_state.active_page in ("account", "settings"):
         _render_account_page()
-        return
-
-    if st.session_state.active_page == "settings":
-        _render_settings_page()
         return
 
     # Read current Thinking / Web search states from the composer (off by default)

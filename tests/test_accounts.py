@@ -153,8 +153,8 @@ def test_full_account_lifecycle_restart_persistence_and_second_user_isolation(tm
         assert not at1.exception
         assert at1.session_state["auth_user"]["username"] == "alice"
 
-        # 2. Save Settings for Alice
-        at1.button(key="nav_settings_button").click().run()
+        # 2. Save Settings for Alice (merged into Account page via nav_account_button)
+        at1.button(key="nav_account_button").click().run()
         at1.text_area(key="setting_personality").set_value("Concise mentor").run()
         at1.text_area(key="setting_extra_constraints").set_value("No fluff").run()
         at1.text_area(key="setting_reply_structure").set_value("Numbered list").run()

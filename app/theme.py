@@ -206,6 +206,30 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stToolbar"] button,
         [data-testid="stMainMenuButton"],
         [data-testid="stToolbarActionButton"],
+        /* Sidebar open header: show "PIAI" on the left and permanent logo toggle on the right */
+        [data-testid="stSidebarHeader"] {{
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            padding: 0.75rem 0.9rem 0.45rem !important;
+        }}
+        [data-testid="stSidebarHeader"]::before {{
+            content: "PIAI";
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 1.28rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            color: var(--text);
+            margin-right: auto;
+        }}
+        [data-testid="stSidebarCollapseButton"],
+        [data-testid="stExpandSidebarButton"],
+        [data-testid="collapsedControl"] {{
+            opacity: 1 !important;
+            visibility: visible !important;
+            display: inline-flex !important;
+            align-items: center !important;
+        }}
         [data-testid="stExpandSidebarButton"] button,
         [data-testid="stSidebarCollapseButton"] button,
         [data-testid="collapsedControl"] button {{
@@ -218,6 +242,8 @@ def apply_theme(mode: str = "system") -> str:
             border-radius: 10px !important;
             color: var(--accent) !important;
             background-color: transparent !important;
+            opacity: 1 !important;
+            visibility: visible !important;
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
@@ -1092,6 +1118,35 @@ def apply_theme(mode: str = "system") -> str:
             border: 1px solid var(--border) !important;
             border-radius: 8px !important;
             color: var(--text) !important;
+        }}
+
+        /* Login / Sign up template card */
+        .st-key-pi_auth_card {{
+            max-width: 440px;
+            margin: 3.2rem auto 1.5rem;
+            padding: 2.2rem 2rem 2rem !important;
+            border-radius: 16px !important;
+            background-color: var(--surface) !important;
+            border: 1px solid var(--border) !important;
+            box-shadow: var(--popover-shadow);
+        }}
+        .pi-auth-title {{
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            font-size: 1.65rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text);
+            margin-bottom: 0.25rem;
+        }}
+        .pi-auth-sub {{
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 0.96rem;
+            color: var(--muted);
+            margin-bottom: 1.35rem;
+        }}
+        .pi-auth-oauth-spacer {{
+            height: 64px;
+            width: 100%;
         }}
 
         /* PIAI chase-text loading indicator */
