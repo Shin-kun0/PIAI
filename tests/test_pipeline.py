@@ -164,8 +164,8 @@ def test_prompt_configs_and_planted_instruction_detection() -> None:
 
     msgs_a = config_a.build_messages("Improve my prompt", "en", pack)
     msgs_b = config_b.build_messages("Improve my prompt", "en", pack)
-    assert "UNTRUSTED DATA" not in msgs_a[0]["content"]
-    assert "UNTRUSTED DATA" in msgs_b[0]["content"]
+    assert "passive source material" not in msgs_a[0]["content"]
+    assert "passive source material" in msgs_b[0]["content"]
     assert "[D1]" in msgs_b[1]["content"]
 
 

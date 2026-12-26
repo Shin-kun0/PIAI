@@ -9,6 +9,7 @@ from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 
 from app.backend import ImproverResponse
+from app.chat_composer import ComposerResult
 from app.history_store import (
     MAX_CHATS,
     MAX_MESSAGE_CHARS,
@@ -119,69 +120,100 @@ def test_corrupt_file_recovery(tmp_path: Path) -> None:
     assert len(list(tmp_path.glob("chats.corrupt.*.json"))) == 2
 
 
-def test_sidebar_recent_chats_load_and_two_click_delete_ui(tmp_path: Path) -> None:
-    """AppTest verifies saving, reloading, two-click deletion, and error warning."""
-    chats_file = tmp_path / "chats.json"
+def test_sidebar_recent_chats_load_and_two_click_delete_ui(logged_in_session) -> None:
+    """AppTest verifies saving, reloading, pin/rename, delete, and error warning."""
+    from app.accounts_db import list_user_chats
 
     def fake_run_improver(
         request: str,
         lang: str = "en",
-        model: str = "base",
+        *,
+        thinking: bool = False,
+        web_search: bool = False,
+        personality: str = "",
+        extra_constraints: str = "",
+        reply_structure: str = "",
         uploads: object = None,
         repo_url: str | None = None,
+        model: str = "tuned",
     ) -> ImproverResponse:
         return ImproverResponse(
             stream=iter([f"Improved ({model}/{lang}): {request}"]),
             sources=[],
-            model_id=model,
+            warnings=[],
+            model_id="piai-tuned",
             lang=lang,
         )
 
+    composer_queue: list[ComposerResult] = []
+    sidebar_action_queue: list[dict[str, str]] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        if composer_queue:
+            return composer_queue.pop(0)
+        return ComposerResult(submitted=False)
+
+    def fake_sidebar_chats(*args: object, **kwargs: object) -> dict[str, str] | None:
+        if sidebar_action_queue:
+            return sidebar_action_queue.pop(0)
+        return None
+
     with (
-        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
         patch("app.backend.run_improver", side_effect=fake_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
+        patch("app.sidebar_chats.render_sidebar_chats", side_effect=fake_sidebar_chats),
     ):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        at = logged_in_session.open_app()
         assert not at.exception
 
-        # Submit a Turkish prompt under tuned model -> auto-detects 'tr' and saves
-        at.sidebar.radio(key="sidebar_model").set_value("tuned").run()
-        at.chat_input(key="chat_prompt_input").set_value(
-            "bana güzel bir ejderha hikayesi yaz"
-        ).run()
+        # Submit a Turkish prompt -> uses default model, auto-detects 'tr', and saves
+        assert len(at.sidebar.radio) == 0
+        composer_queue.append(
+            ComposerResult(text="bana güzel bir ejderha hikayesi yaz", submitted=True)
+        )
+        at.run()
         assert not at.exception
 
-        saved = load_chats(path=chats_file)
+        saved = list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)
         assert len(saved) == 1
         chat_id = saved[0]["id"]
-        assert saved[0]["model"] == "tuned"
+        assert saved[0]["model"] == "piai-v2"
         assert saved[0]["language"] == "tr"
 
-        # Start a new chat and switch back to base
+        # Pin and rename via right-click context actions
+        sidebar_action_queue.append({"type": "toggle_pin", "id": chat_id})
+        at.run()
+        assert not at.exception
+        assert list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)[0]["pinned"] is True
+
+        sidebar_action_queue.append({"type": "rename", "id": chat_id, "title": "Dragon Story"})
+        at.run()
+        assert not at.exception
+        assert list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)[0]["title"] == "Dragon Story"
+
+        # Start a new chat
         at.button(key="new_chat_button").click().run()
-        at.sidebar.radio(key="sidebar_model").set_value("base").run()
         assert at.session_state["messages"] == []
 
-        # Reload saved chat from sidebar Recent chats -> restores messages and model (no language widget)
-        at.button(key=f"history_select_{chat_id}").click().run()
+        # Reload saved chat from sidebar Recent chats -> restores messages
+        sidebar_action_queue.append({"type": "select", "id": chat_id})
+        at.run()
         assert not at.exception
         assert len(at.session_state["messages"]) == 2
         assert len(at.sidebar.selectbox) == 0
-        assert at.sidebar.radio(key="sidebar_model").value == "tuned"
+        assert len(at.sidebar.radio) == 0
 
-        # Two-click delete confirmation
-        at.button(key=f"history_delete_{chat_id}").click().run()
+        # Delete via confirmed right-click delete action
+        sidebar_action_queue.append({"type": "delete", "id": chat_id})
+        at.run()
         assert not at.exception
-        assert len(load_chats(path=chats_file)) == 1
-        at.button(key=f"history_confirm_delete_{chat_id}").click().run()
-        assert not at.exception
-        assert load_chats(path=chats_file) == []
+        assert list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path) == []
         assert at.session_state["messages"] == []
 
 
-def test_history_failure_shows_warning_without_crashing(tmp_path: Path) -> None:
+def test_history_failure_shows_warning_without_crashing(logged_in_session) -> None:
     """If reading history fails, sidebar shows a warning and the app remains usable."""
-    with patch("app.history_store.load_chats", side_effect=OSError("disk error")):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+    with patch("app.accounts_db.list_user_chats", side_effect=OSError("disk error")):
+        at = logged_in_session.open_app()
         assert not at.exception
         assert any("Could not read saved chat history." in w.value for w in at.sidebar.warning)

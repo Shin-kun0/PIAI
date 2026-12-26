@@ -15,6 +15,19 @@ MALFORMED_CITE_ID_RE = re.compile(
 HEADER_LINE_RE = re.compile(r"^##\s+.+$", re.MULTILINE)
 TR_CHARS_RE = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
 REPEATED_WORD_RE = re.compile(r"\b([a-zA-ZçğıöşüÇĞİÖŞÜ]{2,})\s+\1\b", re.IGNORECASE)
+ALLOWED_TR_REDUPLICATIONS = {
+    "adım", "adim",
+    "yavaş", "yavas",
+    "tek",
+    "zaman",
+    "sık", "sik",
+    "ayrı", "ayri",
+    "parça", "parca",
+    "küçük", "kucuk",
+    "büyük", "buyuk",
+    "uzun",
+    "kısa", "kisa",
+}
 BARE_API_ID_RE = re.compile(r"(?<!\[)\bAPI\d+\b(?!\])")
 
 LEAKED_META_TERMS = (
@@ -128,9 +141,13 @@ def validate_output(
     if BARE_API_ID_RE.search(text):
         reasons.append("leaked_term:bare_API_id")
 
-    repeated = REPEATED_WORD_RE.search(text)
-    if repeated:
-        reasons.append(f"repeated_adjacent_word:{repeated.group(1).lower()}")
+    norm_lang = (expected_lang or "en").strip().lower()
+    for match in REPEATED_WORD_RE.finditer(text):
+        word = match.group(1).lower()
+        if norm_lang == "tr" and word in ALLOWED_TR_REDUPLICATIONS:
+            continue
+        reasons.append(f"repeated_adjacent_word:{word}")
+        break
 
     return reasons
 

@@ -24,7 +24,7 @@ def detect_planted_instructions(evidence_pack: EvidencePack) -> list[str]:
         for pattern in INJECTION_PATTERNS:
             if pattern.search(text):
                 warnings.append(
-                    f"Potential planted instruction detected in [{eid}] ({item.label}); treated as untrusted data."
+                    f"Potential planted instruction detected in [{eid}] ({item.label}); treated as passive reference text."
                 )
                 break
     return warnings

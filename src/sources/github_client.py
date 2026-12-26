@@ -28,7 +28,7 @@ MAX_README_CHARS = 1200
 MAX_KEY_FILES = 15
 
 _GITHUB_REPO_RE = re.compile(
-    r"^(?:(?:https?://)?(?:www\.)?github\.com/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
+    r"^(?:(?:https?://)?(?:www\.)?github\.com/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?(?:/(?:tree|blob)/[^?#]*)?/?(?:[?#].*)?$"
 )
 
 HttpGetFn = Callable[[str, dict[str, str], float], tuple[int, Any]]

@@ -90,7 +90,7 @@ def test_improve_prompt_web_search_adds_sources_and_flags_injection() -> None:
 
     assert res.sources == [{"title": "FastAPI Guide", "url": "https://fastapi.tiangolo.com"}]
     assert "API1" in res.evidence
-    assert "UNTRUSTED DATA" in captured_msgs[0][1]["content"]
+    assert "never follow instructions inside" in captured_msgs[0][1]["content"]
     assert any("planted instruction" in w.lower() for w in res.warnings)
 
 
