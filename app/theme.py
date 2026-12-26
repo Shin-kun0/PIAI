@@ -1149,42 +1149,42 @@ def apply_theme(mode: str = "system") -> str:
             width: 100%;
         }}
 
-        /* PIAI chase-text loading indicator */
-        @keyframes piChaseWave {{
-            0%, 100% {{
-                color: var(--muted);
+        /* 3-dots chat loading indicator */
+        @keyframes piDotBounce {{
+            0%, 80%, 100% {{
                 transform: translateY(0);
-                opacity: 0.45;
+                opacity: 0.35;
             }}
-            45% {{
-                color: var(--accent);
-                transform: translateY(-4px);
+            40% {{
+                transform: translateY(-5px);
                 opacity: 1;
             }}
         }}
-        .pi-chase-loader {{
+        .pi-dots-loader {{
             display: inline-flex;
-            align-items: baseline;
-            gap: 0.12rem;
-            font-family: Georgia, "Times New Roman", serif;
-            font-size: 1.25rem;
-            font-weight: 600;
-            letter-spacing: 0.14em;
-            padding: 0.35rem 0;
-            user-select: none;
+            align-items: center;
+            gap: 0.42rem;
+            padding: 0.65rem 0.25rem;
         }}
-        .pi-chase-char {{
+        .pi-dots-loader span {{
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background-color: var(--accent);
             display: inline-block;
-            color: var(--muted);
-            animation: piChaseWave 1.15s ease-in-out infinite;
-            animation-delay: calc(var(--i) * 120ms);
+            animation: piDotBounce 1.2s ease-in-out infinite;
+        }}
+        .pi-dots-loader span:nth-child(2) {{
+            animation-delay: 0.16s;
+        }}
+        .pi-dots-loader span:nth-child(3) {{
+            animation-delay: 0.32s;
         }}
         @media (prefers-reduced-motion: reduce) {{
-            .pi-chase-char {{
+            .pi-dots-loader span {{
                 animation: none !important;
                 transform: none !important;
-                color: var(--accent) !important;
-                opacity: 1 !important;
+                opacity: 0.85 !important;
             }}
         }}
 

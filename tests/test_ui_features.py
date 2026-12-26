@@ -341,10 +341,9 @@ def test_welcome_copy_disclaimer_and_claude_sidebar_contracts(logged_in_session)
 
 
 def test_piai_branding_chase_loader_and_dot_grid_contracts(logged_in_session) -> None:
-    """User-visible branding is PIAI, chase-text loader uses pure CSS, dot-grid is singleton + non-blocking."""
+    """User-visible branding is PIAI, 3-dots loader uses pure CSS, dot-grid is singleton + non-blocking."""
     from app.dot_grid import _DOT_GRID_JS
-    from app.main import CHASE_LOADER_HTML
-    from app.theme import apply_theme
+    from app.main import LOADING_DOTS_HTML
 
     at = logged_in_session.open_app()
     assert not at.exception
@@ -353,10 +352,10 @@ def test_piai_branding_chase_loader_and_dot_grid_contracts(logged_in_session) ->
     assert 'content: "PIAI"' in all_md
     assert "pi-sidebar-brand" not in all_md.split("</style>", 1)[-1]
 
-    # Chase-text loader renders only PIAI characters + reduced motion CSS
-    assert "pi-chase-loader" in CHASE_LOADER_HTML
-    assert all(f">{ch}<" in CHASE_LOADER_HTML for ch in ("P", "I", "A", "I"))
-    assert "@keyframes piChaseWave" in all_md
+    # 3-dots loader renders 3 dots + reduced motion CSS
+    assert "pi-dots-loader" in LOADING_DOTS_HTML
+    assert LOADING_DOTS_HTML.count("<span></span>") == 3
+    assert "@keyframes piDotBounce" in all_md
     assert "prefers-reduced-motion: reduce" in all_md
 
     # Dot grid is singleton across reruns, non-blocking, theme-aware, and respects reduced motion

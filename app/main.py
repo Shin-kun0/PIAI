@@ -77,13 +77,10 @@ LOGO_SVG = (
     "</g></svg>"
 )
 
-# Pure-CSS chase-text loader displaying only "PIAI" while generating
-CHASE_LOADER_HTML = (
-    '<div class="pi-chase-loader" role="status" aria-live="polite" aria-label="PIAI">'
-    '<span class="pi-chase-char" style="--i:0">P</span>'
-    '<span class="pi-chase-char" style="--i:1">I</span>'
-    '<span class="pi-chase-char" style="--i:2">A</span>'
-    '<span class="pi-chase-char" style="--i:3">I</span>'
+# Pure-CSS 3-dots loading indicator while generating a reply
+LOADING_DOTS_HTML = (
+    '<div class="pi-dots-loader" role="status" aria-live="polite" aria-label="Loading">'
+    "<span></span><span></span><span></span>"
     "</div>"
 )
 
@@ -775,7 +772,7 @@ def _render_account_page() -> None:
         tab_login, tab_signup = st.tabs(["Log in", "Sign up"])
 
         with tab_login:
-            with st.form("login_form", border=False, enter_to_submit=False):
+            with st.form("login_form", border=False, enter_to_submit=True):
                 login_user = st.text_input(
                     "Username",
                     key="login_username",
@@ -804,7 +801,7 @@ def _render_account_page() -> None:
                         st.rerun()
 
         with tab_signup:
-            with st.form("signup_form", border=False, enter_to_submit=False):
+            with st.form("signup_form", border=False, enter_to_submit=True):
                 signup_user = st.text_input(
                     "Username",
                     key="signup_username",
@@ -972,98 +969,99 @@ def _run_assistant_turn(
     uploads: list[object],
     replace_idx: int | None = None,
 ) -> None:
-    """Detect language, stream an assistant response, record metadata, persist, and rerun."""
+    """Detect language, run backend, record metadata, persist, and rerun."""
     lang = detect_language(prompt)
-    with st.chat_message("assistant", avatar=str(_LOGO_PATH)):
-        sources: list[dict[str, str]] = []
-        warnings: list[str] = []
-        t0 = time.perf_counter()
+    sources: list[dict[str, str]] = []
+    warnings: list[str] = []
+    t0 = time.perf_counter()
+    loader_slot = st.empty()
+    loader_slot.markdown(LOADING_DOTS_HTML, unsafe_allow_html=True)
+    try:
+        st.session_state.is_generating = True
+        current_settings = st.session_state.get("prompt_settings") or {}
         try:
-            st.session_state.is_generating = True
-            current_settings = st.session_state.get("prompt_settings") or {}
-            loader_slot = st.empty()
-            loader_slot.markdown(CHASE_LOADER_HTML, unsafe_allow_html=True)
-            try:
-                response = run_improver(
-                    request=prompt,
-                    lang=lang,
-                    thinking=thinking,
-                    web_search=web_search,
-                    personality=str(current_settings.get("personality") or ""),
-                    extra_constraints=str(current_settings.get("extra_constraints") or ""),
-                    reply_structure=str(current_settings.get("reply_structure") or ""),
-                    uploads=uploads or None,
-                    repo_url=repo_url or None,
-                )
-                sources = list(response.sources or [])
-                warnings = list(response.warnings or [])
-                assistant_text = "".join(response.stream).strip()
-            finally:
-                loader_slot.empty()
-            elapsed = time.perf_counter() - t0
-            if not assistant_text:
-                raise ImproverError(
-                    f"Model `{response.model_id}` returned an empty response. Please try again."
-                )
-
-            assistant_msg: dict[str, object] = {
-                "role": "assistant",
-                "content": assistant_text,
-                "sources": sources,
-                "warnings": warnings,
-                "lang": lang,
-                "model": DEFAULT_MODEL,
-                "model_id": response.model_id,
-                "elapsed_seconds": elapsed,
-                "download_stamp": datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S"),
-            }
-            if replace_idx is not None and 0 <= replace_idx < len(st.session_state.messages):
-                st.session_state.messages[replace_idx] = assistant_msg
-                st.session_state.selected_prompt_idx = replace_idx
-            else:
-                st.session_state.messages.append(assistant_msg)
-                st.session_state.selected_prompt_idx = len(st.session_state.messages) - 1
-
-            st.session_state.is_generating = False
-            _persist_active_chat(lang=lang)
-            st.rerun()
-        except ImproverError as exc:
-            st.session_state.is_generating = False
-            error_msg = str(exc)
-            st.error(error_msg)
-            _render_sources_panel(sources=[])
-            err_entry: dict[str, object] = {
-                "role": "assistant",
-                "content": "",
-                "error": error_msg,
-                "sources": [],
-                "warnings": [],
-                "lang": lang,
-            }
-            if replace_idx is not None and 0 <= replace_idx < len(st.session_state.messages):
-                st.session_state.messages[replace_idx] = err_entry
-            else:
-                st.session_state.messages.append(err_entry)
-        except Exception:
-            st.session_state.is_generating = False
-            error_msg = (
-                "An unexpected error occurred while generating the response. "
-                "Please verify the LLM server is running and try again."
+            response = run_improver(
+                request=prompt,
+                lang=lang,
+                thinking=thinking,
+                web_search=web_search,
+                personality=str(current_settings.get("personality") or ""),
+                extra_constraints=str(current_settings.get("extra_constraints") or ""),
+                reply_structure=str(current_settings.get("reply_structure") or ""),
+                uploads=uploads or None,
+                repo_url=repo_url or None,
             )
+            sources = list(response.sources or [])
+            warnings = list(response.warnings or [])
+            assistant_text = "".join(response.stream).strip()
+        finally:
+            loader_slot.empty()
+        elapsed = time.perf_counter() - t0
+        if not assistant_text:
+            raise ImproverError(
+                f"Model `{response.model_id}` returned an empty response. Please try again."
+            )
+
+        assistant_msg: dict[str, object] = {
+            "role": "assistant",
+            "content": assistant_text,
+            "sources": sources,
+            "warnings": warnings,
+            "lang": lang,
+            "model": DEFAULT_MODEL,
+            "model_id": response.model_id,
+            "elapsed_seconds": elapsed,
+            "download_stamp": datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S"),
+        }
+        if replace_idx is not None and 0 <= replace_idx < len(st.session_state.messages):
+            st.session_state.messages[replace_idx] = assistant_msg
+            st.session_state.selected_prompt_idx = replace_idx
+        else:
+            st.session_state.messages.append(assistant_msg)
+            st.session_state.selected_prompt_idx = len(st.session_state.messages) - 1
+
+        st.session_state.is_generating = False
+        _persist_active_chat(lang=lang)
+        st.rerun()
+    except ImproverError as exc:
+        st.session_state.is_generating = False
+        error_msg = str(exc)
+        with st.chat_message("assistant", avatar=str(_LOGO_PATH)):
             st.error(error_msg)
             _render_sources_panel(sources=[])
-            err_entry = {
-                "role": "assistant",
-                "content": "",
-                "error": error_msg,
-                "sources": [],
-                "warnings": [],
-                "lang": lang,
-            }
-            if replace_idx is not None and 0 <= replace_idx < len(st.session_state.messages):
-                st.session_state.messages[replace_idx] = err_entry
-            else:
-                st.session_state.messages.append(err_entry)
+        err_entry: dict[str, object] = {
+            "role": "assistant",
+            "content": "",
+            "error": error_msg,
+            "sources": [],
+            "warnings": [],
+            "lang": lang,
+        }
+        if replace_idx is not None and 0 <= replace_idx < len(st.session_state.messages):
+            st.session_state.messages[replace_idx] = err_entry
+        else:
+            st.session_state.messages.append(err_entry)
+    except Exception:
+        st.session_state.is_generating = False
+        error_msg = (
+            "An unexpected error occurred while generating the response. "
+            "Please verify the LLM server is running and try again."
+        )
+        with st.chat_message("assistant", avatar=str(_LOGO_PATH)):
+            st.error(error_msg)
+            _render_sources_panel(sources=[])
+        err_entry = {
+            "role": "assistant",
+            "content": "",
+            "error": error_msg,
+            "sources": [],
+            "warnings": [],
+            "lang": lang,
+        }
+        if replace_idx is not None and 0 <= replace_idx < len(st.session_state.messages):
+            st.session_state.messages[replace_idx] = err_entry
+        else:
+            st.session_state.messages.append(err_entry)
 
 
 def _submit_prompt(
