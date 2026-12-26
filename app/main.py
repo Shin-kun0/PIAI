@@ -51,6 +51,7 @@ from app.lang_detect import detect_language
 from app.sidebar_chats import render_sidebar_chats
 from app.theme import apply_theme, normalize_theme_mode
 from app.ui_prefs import load_theme_pref, save_theme_pref
+from app.whisper_stt import TranscriptionError, transcribe_base64_audio
 
 MAX_RECENT_CHATS = 15
 
@@ -168,6 +169,8 @@ def _init_session_state() -> None:
         st.session_state.toggle_web_search = False
     if "pending_voice_transcript" not in st.session_state:
         st.session_state.pending_voice_transcript = None
+    if "voice_error" not in st.session_state:
+        st.session_state.voice_error = None
     if "sidebar_repo_url" not in st.session_state:
         st.session_state.sidebar_repo_url = ""
     if "auth_user" not in st.session_state:
@@ -1219,13 +1222,18 @@ def main() -> None:
             return
 
     # Unified bottom chat composer (+ menu for upload/web search/thinking, mic left of send)
+    pending_transcript = st.session_state.pop("pending_voice_transcript", None)
     with st.bottom:
+        if st.session_state.voice_error:
+            st.error(st.session_state.voice_error)
+            st.session_state.voice_error = None
         composer = render_chat_composer(
             placeholder=str(UI_COPY["en"]["chat_placeholder"]),
             ui_lang=st.session_state.active_chat_lang or "en",
             thinking=thinking,
             web_search=web_search,
             disabled=bool(st.session_state.is_generating),
+            injected_transcript=pending_transcript if isinstance(pending_transcript, dict) else None,
             key="chat_composer",
         )
         st.markdown(
@@ -1236,6 +1244,23 @@ def main() -> None:
     web_search = composer.web_search
     st.session_state.toggle_thinking = thinking
     st.session_state.toggle_web_search = web_search
+
+    # Handle local faster-whisper fallback audio -> populate input box for review (never auto-send)
+    if composer.audio_fallback:
+        try:
+            transcript = transcribe_base64_audio(
+                composer.audio_fallback["audio_b64"],
+                lang=composer.audio_fallback.get("lang") or (st.session_state.active_chat_lang or "en"),
+                mime_type=composer.audio_fallback.get("mime_type") or "audio/webm",
+            )
+            st.session_state.pending_voice_transcript = {
+                "id": uuid.uuid4().hex,
+                "text": transcript,
+            }
+            st.session_state.voice_error = None
+        except TranscriptionError as exc:
+            st.session_state.voice_error = str(exc)
+        st.rerun()
 
     typed_text = composer.text if composer.submitted else ""
     typed_files = composer.files if composer.submitted else []

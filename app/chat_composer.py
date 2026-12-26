@@ -489,6 +489,11 @@ export default function (component) {{
       files: [],
       listening: false,
       recognition: null,
+      mediaRecorder: null,
+      mediaStream: null,
+      audioChunks: [],
+      useLocalFallback: false,
+      lastInjectedId: null,
       outsideHandler: null,
       keyHandler: null,
     }};
@@ -504,6 +509,22 @@ export default function (component) {{
 
   const lang = data && data.lang === "tr-TR" ? "tr-TR" : "en-US";
   const isDisabled = Boolean(data && data.disabled);
+
+  // Inject local Whisper transcript into the input box for review (never auto-send)
+  if (
+    data &&
+    data.injectedTranscript &&
+    data.injectedTranscript.id &&
+    data.injectedTranscript.id !== state.lastInjectedId
+  ) {{
+    state.lastInjectedId = data.injectedTranscript.id;
+    const incoming = String(data.injectedTranscript.text || "").trim();
+    if (incoming) {{
+      const current = textarea.value.trim();
+      textarea.value = current ? `${{current}} ${{incoming}}` : incoming;
+      textarea.focus();
+    }}
+  }}
 
   const autoResize = () => {{
     textarea.style.height = "auto";
@@ -672,11 +693,16 @@ export default function (component) {{
   }};
   document.addEventListener("keydown", state.keyHandler);
 
-  // Web Speech API mic button (inside box, left of Send; hidden if unsupported)
+  // Web Speech API mic button with local faster-whisper MediaRecorder fallback
+  // Always stays visible even when Web Speech API is unsupported.
   const SpeechRecognition =
     typeof window !== "undefined"
       ? window.SpeechRecognition || window.webkitSpeechRecognition
       : null;
+
+  if (!SpeechRecognition) {{
+    state.useLocalFallback = true;
+  }}
 
   const detectBrowser = () => {{
     const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "unknown";
@@ -698,7 +724,7 @@ export default function (component) {{
       }}
     }})();
     const diag = {{
-      method: "Web Speech API (SpeechRecognition)",
+      method: state.useLocalFallback ? "MediaRecorder + local faster-whisper" : "Web Speech API (SpeechRecognition)",
       error: code,
       message: userMessage,
       browser: detectBrowser(),
@@ -726,152 +752,245 @@ export default function (component) {{
     micErrorClose.onclick = () => clearMicError();
   }}
 
-  if (!SpeechRecognition) {{
-    micBtn.classList.add("is-hidden");
-    micStatus.textContent = "";
-  }} else {{
-    micBtn.classList.remove("is-hidden");
-    micBtn.title = lang === "tr-TR" ? "Sesli giriş (tr-TR)" : "Voice input (en-US)";
+  micBtn.classList.remove("is-hidden");
+  micBtn.title = lang === "tr-TR" ? "Sesli giriş (tr-TR)" : "Voice input (en-US)";
 
-    const updateMicUI = (listening, statusText = "") => {{
-      state.listening = listening;
-      micBtn.classList.toggle("is-listening", listening);
-      micBtn.setAttribute("aria-pressed", listening ? "true" : "false");
-      micStatus.textContent = statusText;
-    }};
+  const updateMicUI = (listening, statusText = "") => {{
+    state.listening = listening;
+    micBtn.classList.toggle("is-listening", listening);
+    micBtn.setAttribute("aria-pressed", listening ? "true" : "false");
+    micStatus.textContent = statusText;
+  }};
 
-    const describeSpeechError = (code) => {{
-      const inIframe = (() => {{
-        try {{ return window.self !== window.top; }} catch (_e) {{ return true; }}
-      }})();
-      switch (code) {{
-        case "not-allowed":
-        case "service-not-allowed":
-          if (!window.isSecureContext) {{
-            return `Mic blocked: open the app on http://localhost or HTTPS (current: ${{window.location.origin}}).`;
-          }}
-          if (inIframe) {{
-            return "Mic blocked inside iframe (missing allow=microphone permission). Open directly on localhost.";
-          }}
-          return "Microphone permission denied or speech service blocked in browser settings.";
-        case "audio-capture":
-          return "No working microphone found. Check your system audio input device.";
-        case "network":
-          return "Web Speech API network error: browser speech service is unreachable or blocked (common in Brave/offline).";
-        case "no-speech":
-          return "No speech detected. Click the mic and speak clearly.";
-        case "language-not-supported":
-          return `Browser does not support speech recognition for ${{lang}}.`;
-        case "aborted":
-          return "Voice input was stopped.";
-        default:
-          return `Voice input error: ${{code}}.`;
-      }}
-    }};
-
-    micBtn.onclick = async () => {{
-      if (state.listening && state.recognition) {{
-        state.manualStop = true;
-        try {{
-          state.recognition.stop();
-        }} catch (_err) {{}}
-        return;
-      }}
-
-      clearMicError();
-
-      if (!window.isSecureContext) {{
-        showMicError(
-          "insecure-context",
-          `Mic requires http://localhost or HTTPS (current: ${{window.location.origin}}).`
-        );
-        return;
-      }}
-
-      // Pre-flight microphone permission check so permission/device errors surface clearly
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {{
-        try {{
-          const stream = await navigator.mediaDevices.getUserMedia({{ audio: true }});
-          stream.getTracks().forEach((track) => track.stop());
-        }} catch (permErr) {{
-          const errName = (permErr && permErr.name) || "PermissionError";
-          if (errName === "NotAllowedError" || errName === "SecurityError") {{
-            showMicError(errName, describeSpeechError("not-allowed"), permErr);
-          }} else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {{
-            showMicError(errName, describeSpeechError("audio-capture"), permErr);
-          }} else {{
-            showMicError(errName, `Microphone unavailable (${{errName}}): ${{permErr && permErr.message ? permErr.message : ""}}`, permErr);
-          }}
-          return;
+  const describeSpeechError = (code) => {{
+    const inIframe = (() => {{
+      try {{ return window.self !== window.top; }} catch (_e) {{ return true; }}
+    }})();
+    switch (code) {{
+      case "not-allowed":
+      case "service-not-allowed":
+        if (!window.isSecureContext) {{
+          return `Mic blocked: open the app on http://localhost or HTTPS (current: ${{window.location.origin}}).`;
         }}
-      }}
+        if (inIframe) {{
+          return "Mic blocked inside iframe (missing allow=microphone permission). Open directly on localhost.";
+        }}
+        return "Microphone permission denied or speech service blocked in browser settings.";
+      case "audio-capture":
+        return "No working microphone found. Check your system audio input device.";
+      case "network":
+        return "Web Speech API network error — switched to local Whisper recording. Click mic to stop and transcribe.";
+      case "no-speech":
+        return "No speech detected. Click the mic and speak clearly.";
+      case "language-not-supported":
+        return `Browser does not support speech recognition for ${{lang}}.`;
+      case "aborted":
+        return "Voice input was stopped.";
+      default:
+        return `Voice input error: ${{code}}.`;
+    }}
+  }};
 
-      const recognition = new SpeechRecognition();
-      recognition.lang = lang;
-      recognition.interimResults = true;
-      recognition.continuous = true;
-      recognition.maxAlternatives = 1;
-      state.recognition = recognition;
-      state.manualStop = false;
-      state.hadError = false;
+  const startLocalRecording = async (noticeText = "") => {{
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {{
+      showMicError(
+        "mediarecorder-unsupported",
+        "Neither Web Speech API nor MediaRecorder audio recording is supported in this browser."
+      );
+      return;
+    }}
+    try {{
+      const stream = await navigator.mediaDevices.getUserMedia({{ audio: true }});
+      state.mediaStream = stream;
+      state.audioChunks = [];
+      const preferredMime =
+        typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, {{ mimeType: preferredMime }})
+        : new MediaRecorder(stream);
+      state.mediaRecorder = recorder;
 
-      const baseText = textarea.value.trim();
-      let finalTranscript = "";
-
-      recognition.onstart = () => {{
-        updateMicUI(true, lang === "tr-TR" ? "Dinleniyor…" : "Listening…");
+      recorder.ondataavailable = (ev) => {{
+        if (ev.data && ev.data.size > 0) {{
+          state.audioChunks.push(ev.data);
+        }}
       }};
 
-      recognition.onresult = (event) => {{
-        let interim = "";
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {{
-          const res = event.results[i];
-          const text = res && res[0] && res[0].transcript ? res[0].transcript.trim() : "";
-          if (!text) continue;
-          if (res.isFinal) {{
-            finalTranscript = finalTranscript ? `${{finalTranscript}} ${{text}}` : text;
-          }} else {{
-            interim = interim ? `${{interim}} ${{text}}` : text;
-          }}
+      recorder.onstop = () => {{
+        if (state.mediaStream) {{
+          state.mediaStream.getTracks().forEach((t) => t.stop());
+          state.mediaStream = null;
         }}
-        const combined = [baseText, finalTranscript, interim].filter(Boolean).join(" ").trim();
+        const mimeType = recorder.mimeType || preferredMime || "audio/webm";
+        const blob = new Blob(state.audioChunks, {{ type: mimeType }});
+        state.audioChunks = [];
+        state.mediaRecorder = null;
+        if (blob.size === 0) {{
+          updateMicUI(false, "");
+          return;
+        }}
+        updateMicUI(false, lang === "tr-TR" ? "Yerel Whisper ile çevriliyor…" : "Transcribing locally…");
+        const reader = new FileReader();
+        reader.onloadend = () => {{
+          const dataUrl = typeof reader.result === "string" ? reader.result : "";
+          const idx = dataUrl.indexOf(",");
+          const b64 = idx >= 0 ? dataUrl.slice(idx + 1) : "";
+          if (b64) {{
+            setTriggerValue("audio_fallback", {{
+              audio_b64: b64,
+              mime_type: mimeType,
+              lang: lang === "tr-TR" ? "tr" : "en",
+            }});
+          }}
+        }};
+        reader.readAsDataURL(blob);
+      }};
+
+      recorder.start();
+      const label = noticeText || (lang === "tr-TR" ? "Yerel kayıt…" : "Recording (local)…");
+      updateMicUI(true, label);
+    }} catch (permErr) {{
+      const errName = (permErr && permErr.name) || "PermissionError";
+      if (errName === "NotAllowedError" || errName === "SecurityError") {{
+        showMicError(errName, describeSpeechError("not-allowed"), permErr);
+      }} else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {{
+        showMicError(errName, describeSpeechError("audio-capture"), permErr);
+      }} else {{
+        showMicError(errName, `Microphone unavailable (${{errName}})`, permErr);
+      }}
+    }}
+  }};
+
+  micBtn.onclick = async () => {{
+    // Stop active local MediaRecorder recording
+    if (state.listening && state.mediaRecorder) {{
+      try {{
+        state.mediaRecorder.stop();
+      }} catch (_err) {{}}
+      return;
+    }}
+
+    // Stop active Web Speech recognition
+    if (state.listening && state.recognition) {{
+      state.manualStop = true;
+      try {{
+        state.recognition.stop();
+      }} catch (_err) {{}}
+      return;
+    }}
+
+    clearMicError();
+
+    if (!window.isSecureContext) {{
+      showMicError(
+        "insecure-context",
+        `Mic requires http://localhost or HTTPS (current: ${{window.location.origin}}).`
+      );
+      return;
+    }}
+
+    // Use local faster-whisper recording if Web Speech is unsupported or previously hit network error
+    if (state.useLocalFallback || !SpeechRecognition) {{
+      const notice = !SpeechRecognition
+        ? (lang === "tr-TR" ? "Yerel Whisper kaydı…" : "Local Whisper recording…")
+        : (lang === "tr-TR" ? "Yerel kayıt…" : "Recording (local)…");
+      await startLocalRecording(notice);
+      return;
+    }}
+
+    // Pre-flight microphone permission check
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {{
+      try {{
+        const stream = await navigator.mediaDevices.getUserMedia({{ audio: true }});
+        stream.getTracks().forEach((track) => track.stop());
+      }} catch (permErr) {{
+        const errName = (permErr && permErr.name) || "PermissionError";
+        if (errName === "NotAllowedError" || errName === "SecurityError") {{
+          showMicError(errName, describeSpeechError("not-allowed"), permErr);
+        }} else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {{
+          showMicError(errName, describeSpeechError("audio-capture"), permErr);
+        }} else {{
+          showMicError(errName, `Microphone unavailable (${{errName}}): ${{permErr && permErr.message ? permErr.message : ""}}`, permErr);
+        }}
+        return;
+      }}
+    }}
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = lang;
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    recognition.maxAlternatives = 1;
+    state.recognition = recognition;
+    state.manualStop = false;
+    state.hadError = false;
+
+    const baseText = textarea.value.trim();
+    let finalTranscript = "";
+
+    recognition.onstart = () => {{
+      updateMicUI(true, lang === "tr-TR" ? "Dinleniyor…" : "Listening…");
+    }};
+
+    recognition.onresult = (event) => {{
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {{
+        const res = event.results[i];
+        const text = res && res[0] && res[0].transcript ? res[0].transcript.trim() : "";
+        if (!text) continue;
+        if (res.isFinal) {{
+          finalTranscript = finalTranscript ? `${{finalTranscript}} ${{text}}` : text;
+        }} else {{
+          interim = interim ? `${{interim}} ${{text}}` : text;
+        }}
+      }}
+      const combined = [baseText, finalTranscript, interim].filter(Boolean).join(" ").trim();
+      textarea.value = combined;
+      autoResize();
+      syncSendState();
+    }};
+
+    recognition.onerror = (event) => {{
+      const code = event && event.error ? String(event.error) : "unknown";
+      state.hadError = true;
+      state.recognition = null;
+      if (code === "network") {{
+        // Automatically switch to local faster-whisper recording and inform the user
+        state.useLocalFallback = true;
+        showMicError(code, describeSpeechError("network"), event && event.message);
+        startLocalRecording(lang === "tr-TR" ? "Yerel Whisper kaydı…" : "Local Whisper recording…");
+        return;
+      }}
+      if (code !== "aborted" || !state.manualStop) {{
+        showMicError(code, describeSpeechError(code), event && event.message);
+      }}
+      updateMicUI(false, "");
+    }};
+
+    recognition.onend = () => {{
+      state.recognition = null;
+      if (!state.mediaRecorder) {{
+        updateMicUI(false, "");
+      }}
+      if (!state.hadError && finalTranscript) {{
+        const combined = [baseText, finalTranscript].filter(Boolean).join(" ").trim();
         textarea.value = combined;
         autoResize();
         syncSendState();
-      }};
-
-      recognition.onerror = (event) => {{
-        const code = event && event.error ? String(event.error) : "unknown";
-        state.hadError = true;
-        if (code !== "aborted" || !state.manualStop) {{
-          showMicError(code, describeSpeechError(code), event && event.message);
-        }}
-        updateMicUI(false, "");
-        state.recognition = null;
-      }};
-
-      recognition.onend = () => {{
-        state.recognition = null;
-        // Preserve any error banner shown by onerror; only clear the "Listening..." indicator.
-        updateMicUI(false, "");
-        if (!state.hadError && finalTranscript) {{
-          const combined = [baseText, finalTranscript].filter(Boolean).join(" ").trim();
-          textarea.value = combined;
-          autoResize();
-          syncSendState();
-          textarea.focus();
-        }}
-      }};
-
-      try {{
-        recognition.start();
-      }} catch (startErr) {{
-        state.recognition = null;
-        updateMicUI(false, "");
-        showMicError("start-failed", `Could not start voice input: ${{startErr && startErr.message ? startErr.message : startErr}}`, startErr);
+        textarea.focus();
       }}
     }};
-  }}
+
+    try {{
+      recognition.start();
+    }} catch (startErr) {{
+      state.recognition = null;
+      updateMicUI(false, "");
+      showMicError("start-failed", `Could not start voice input: ${{startErr && startErr.message ? startErr.message : startErr}}`, startErr);
+    }}
+  }};
 
   renderToggles();
   renderFiles();
@@ -911,13 +1030,14 @@ _COMPOSER_COMPONENT = st.components.v2.component(
 
 @dataclass
 class ComposerResult:
-    """Normalized state and optional one-shot submission from the chat composer."""
+    """Normalized state and optional one-shot submission or audio fallback from the chat composer."""
 
     text: str = ""
     files: list[object] = field(default_factory=list)
     thinking: bool = False
     web_search: bool = False
     submitted: bool = False
+    audio_fallback: dict[str, str] | None = None
 
 
 def speech_locale_for_lang(ui_lang: str | None) -> str:
@@ -935,6 +1055,7 @@ def render_chat_composer(
     thinking: bool = False,
     web_search: bool = False,
     disabled: bool = False,
+    injected_transcript: dict[str, str] | None = None,
     key: str = "chat_composer",
 ) -> ComposerResult:
     """Render the unified bottom chat composer and return current toggle states + submission."""
@@ -947,6 +1068,7 @@ def render_chat_composer(
             "thinking": bool(thinking),
             "webSearch": bool(web_search),
             "disabled": bool(disabled),
+            "injectedTranscript": injected_transcript,
         },
         default={
             "thinking": bool(thinking),
@@ -955,10 +1077,20 @@ def render_chat_composer(
         on_thinking_change=lambda: None,
         on_web_search_change=lambda: None,
         on_submission_change=lambda: None,
+        on_audio_fallback_change=lambda: None,
     )
 
     cur_thinking = bool(getattr(result, "thinking", thinking))
     cur_web_search = bool(getattr(result, "web_search", web_search))
+    raw_audio = getattr(result, "audio_fallback", None)
+    audio_payload: dict[str, str] | None = None
+    if isinstance(raw_audio, dict) and str(raw_audio.get("audio_b64") or "").strip():
+        audio_payload = {
+            "audio_b64": str(raw_audio["audio_b64"]),
+            "mime_type": str(raw_audio.get("mime_type") or "audio/webm"),
+            "lang": str(raw_audio.get("lang") or ("tr" if locale == "tr-TR" else "en")),
+        }
+
     raw_sub = getattr(result, "submission", None)
 
     if isinstance(raw_sub, dict):
@@ -978,10 +1110,12 @@ def render_chat_composer(
             thinking=sub_thinking,
             web_search=sub_web_search,
             submitted=True,
+            audio_fallback=audio_payload,
         )
 
     return ComposerResult(
         thinking=cur_thinking,
         web_search=cur_web_search,
         submitted=False,
+        audio_fallback=audio_payload,
     )
