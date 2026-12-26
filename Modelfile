@@ -1,0 +1,4 @@
+FROM ./models/piai-qwen3.5-4b-v2-q8_0.gguf
+TEMPLATE {{ .Prompt }}
+RENDERER qwen3.5
+PARSER qwen3.5

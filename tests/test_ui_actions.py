@@ -83,16 +83,18 @@ def test_result_actions_compare_downloads_and_regenerate(tmp_path: Path) -> None
         # Two user + two assistant messages -> indices 0, 1 (first assistant), 2, 3 (last assistant)
         assert len(at.session_state["messages"]) == 4
 
-        # Code block rendered for each assistant message
+        # Generated prompt is shown ONCE in the separate Generated Prompt panel (latest turn selected)
         code_blocks = list(at.code)
-        assert len(code_blocks) == 2
+        assert len(code_blocks) == 1
         assert code_blocks[0].language == "markdown"
-        assert "Improved v1" in code_blocks[0].value
-        assert "Improved v2" in code_blocks[1].value
+        assert "Improved v2" in code_blocks[0].value
+        # Chat shows short reply, NOT the full generated prompt duplicated in markdown
+        assert not any("Improved v2" in m.value for m in at.markdown)
+        assert any("Generated Prompt" in m.value for m in at.markdown)
 
-        # Download buttons exist for both messages with exact UTF-8 payloads and piai_prompt_ filenames
+        # Download buttons exist for the selected prompt in the panel with exact UTF-8 payloads
         downloads = list(at.get("download_button"))
-        assert len(downloads) == 4
+        assert len(downloads) == 2
         md_last = at.get_by_key("download_md_3")
         txt_last = at.get_by_key("download_txt_3")
         assert md_last is not None and txt_last is not None
@@ -110,6 +112,19 @@ def test_result_actions_compare_downloads_and_regenerate(tmp_path: Path) -> None
         payload_bytes, payload_name = _build_download_payload("café 🚀", "20261221_120000", "md")
         assert payload_name == "piai_prompt_20261221_120000.md"
         assert payload_bytes == "café 🚀".encode("utf-8")
+
+        # Switching to the earlier assistant turn via "View prompt" updates the separate panel
+        at.button(key="view_prompt_1").click().run()
+        assert not at.exception
+        assert len(at.code) == 1
+        assert "Improved v1" in at.code[0].value
+        assert [b.key for b in at.button if b.key and b.key.startswith("regenerate_btn_")] == []
+
+        # Switch back to the latest turn (index 3)
+        at.button(key="view_prompt_3").click().run()
+        assert not at.exception
+        assert len(at.code) == 1
+        assert "Improved v2" in at.code[0].value
 
         # Compare toggle renders two columns (Original vs Improved)
         at.toggle(key="compare_toggle_3").set_value(True).run()

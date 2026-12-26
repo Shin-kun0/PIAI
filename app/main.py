@@ -134,6 +134,8 @@ def _init_session_state() -> None:
         st.session_state.active_chat_id = None
     if "active_chat_lang" not in st.session_state:
         st.session_state.active_chat_lang = None
+    if "selected_prompt_idx" not in st.session_state:
+        st.session_state.selected_prompt_idx = None
     if "confirm_delete_chat_id" not in st.session_state:
         st.session_state.confirm_delete_chat_id = None
     if "history_warning" not in st.session_state:
@@ -165,6 +167,7 @@ def _reset_chat() -> None:
     st.session_state.is_generating = False
     st.session_state.active_chat_id = None
     st.session_state.active_chat_lang = None
+    st.session_state.selected_prompt_idx = None
     st.session_state.confirm_delete_chat_id = None
     _clear_compare_toggles()
 
@@ -210,6 +213,7 @@ def _load_saved_chat(chat_id: str) -> None:
     st.session_state.pending_example_prompt = None
     st.session_state.pending_regenerate_idx = None
     st.session_state.is_generating = False
+    st.session_state.selected_prompt_idx = None
     st.session_state.confirm_delete_chat_id = None
 
     saved_lang = str(chat.get("language") or "")
@@ -440,95 +444,110 @@ def _build_download_payload(content: str, stamp: str, ext: str) -> tuple[bytes, 
     return content.encode("utf-8"), f"piai_prompt_{stamp}.{clean_ext}"
 
 
-def _render_assistant_actions(
+def _short_assistant_reply(message: dict[str, object]) -> str:
+    """Return a concise chat reply pointing the user to the Generated Prompt panel."""
+    lang = str(message.get("lang") or st.session_state.active_chat_lang or "en").lower()
+    if lang == "tr":
+        return "Geliştirilmiş isteminiz **Generated Prompt** panelinde hazır."
+    return "Your improved prompt is ready in the **Generated Prompt** panel."
+
+
+def _select_prompt_panel(msg_idx: int) -> None:
+    """Select which assistant message's prompt is shown in the Generated Prompt panel."""
+    st.session_state.selected_prompt_idx = msg_idx
+
+
+def _render_generated_prompt_panel(
     message: dict[str, object],
     msg_idx: int,
     is_last_assistant: bool,
     original_prompt: str | None,
 ) -> None:
-    """Render copyable code block, downloads, Compare toggle, caption, and Regenerate."""
+    """Render the generated prompt once in a dedicated panel with copy, downloads, Compare, and Regenerate."""
     content = str(message.get("content") or "")
     if not content:
         return
 
-    st.code(content, language="markdown")
+    with st.container(border=True, key="pi_generated_prompt_panel"):
+        st.subheader("Generated Prompt")
+        st.code(content, language="markdown")
 
-    stamp = str(
-        message.get("download_stamp")
-        or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    )
-    md_bytes, md_name = _build_download_payload(content, stamp, "md")
-    txt_bytes, txt_name = _build_download_payload(content, stamp, "txt")
-    compare_key = f"compare_toggle_{msg_idx}"
-    if compare_key not in st.session_state:
-        st.session_state[compare_key] = False
+        stamp = str(
+            message.get("download_stamp")
+            or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        )
+        md_bytes, md_name = _build_download_payload(content, stamp, "md")
+        txt_bytes, txt_name = _build_download_payload(content, stamp, "txt")
+        compare_key = f"compare_toggle_{msg_idx}"
+        if compare_key not in st.session_state:
+            st.session_state[compare_key] = False
 
-    if is_last_assistant and original_prompt:
-        c_md, c_txt, c_cmp, c_regen = st.columns([1, 1, 1, 1.2], gap="small")
-    else:
-        c_md, c_txt, c_cmp = st.columns([1, 1, 1], gap="small")
-        c_regen = None
+        if is_last_assistant and original_prompt:
+            c_md, c_txt, c_cmp, c_regen = st.columns([1, 1, 1, 1.2], gap="small")
+        else:
+            c_md, c_txt, c_cmp = st.columns([1, 1, 1], gap="small")
+            c_regen = None
 
-    with c_md:
-        st.download_button(
-            "Download .md",
-            data=md_bytes,
-            file_name=md_name,
-            mime="text/markdown",
-            key=f"download_md_{msg_idx}",
-            width="stretch",
-        )
-    with c_txt:
-        st.download_button(
-            "Download .txt",
-            data=txt_bytes,
-            file_name=txt_name,
-            mime="text/plain",
-            key=f"download_txt_{msg_idx}",
-            width="stretch",
-        )
-    with c_cmp:
-        show_compare = st.toggle(
-            "Compare",
-            key=compare_key,
-        )
-    if c_regen is not None:
-        with c_regen:
-            st.button(
-                "Regenerate",
-                icon=":material/refresh:",
-                key=f"regenerate_btn_{msg_idx}",
+        with c_md:
+            st.download_button(
+                "Download .md",
+                data=md_bytes,
+                file_name=md_name,
+                mime="text/markdown",
+                key=f"download_md_{msg_idx}",
                 width="stretch",
-                disabled=bool(st.session_state.is_generating),
-                on_click=_queue_regenerate,
-                args=(msg_idx,),
             )
+        with c_txt:
+            st.download_button(
+                "Download .txt",
+                data=txt_bytes,
+                file_name=txt_name,
+                mime="text/plain",
+                key=f"download_txt_{msg_idx}",
+                width="stretch",
+            )
+        with c_cmp:
+            show_compare = st.toggle(
+                "Compare",
+                key=compare_key,
+            )
+        if c_regen is not None:
+            with c_regen:
+                st.button(
+                    "Regenerate",
+                    icon=":material/refresh:",
+                    key=f"regenerate_btn_{msg_idx}",
+                    width="stretch",
+                    disabled=bool(st.session_state.is_generating),
+                    on_click=_queue_regenerate,
+                    args=(msg_idx,),
+                )
 
-    if show_compare:
-        col_orig, col_imp = st.columns(2, gap="medium")
-        with col_orig:
-            st.caption("Original")
-            st.markdown(original_prompt or "_Original prompt unavailable._")
-        with col_imp:
-            st.caption("Improved")
-            st.markdown(content)
+        if show_compare:
+            col_orig, col_imp = st.columns(2, gap="medium")
+            with col_orig:
+                st.caption("Original")
+                st.markdown(original_prompt or "_Original prompt unavailable._")
+            with col_imp:
+                st.caption("Improved")
+                st.markdown(content)
 
-    # Info caption: display only values that are genuinely known
-    msg_model = message.get("model_id") or message.get("model") or DEFAULT_MODEL_ID
-    msg_lang = message.get("lang") or st.session_state.active_chat_lang
-    elapsed = message.get("elapsed_seconds")
+        # Info caption: display only values that are genuinely known
+        msg_model = message.get("model_id") or message.get("model") or DEFAULT_MODEL_ID
+        msg_lang = message.get("lang") or st.session_state.active_chat_lang
+        elapsed = message.get("elapsed_seconds")
 
-    meta_parts: list[str] = []
-    if msg_model:
-        model_display = MODEL_OPTIONS.get(str(msg_model), str(msg_model))
-        meta_parts.append(f"Model: {model_display}")
-    if msg_lang:
-        lang_display = LANGUAGE_OPTIONS.get(str(msg_lang), str(msg_lang))
-        meta_parts.append(f"Language: {lang_display}")
-    if isinstance(elapsed, (int, float)):
-        meta_parts.append(f"Response time: {elapsed:.2f}s")
-    if meta_parts:
-        st.caption(" · ".join(meta_parts))
+        meta_parts: list[str] = []
+        if msg_model:
+            model_display = MODEL_OPTIONS.get(str(msg_model), str(msg_model))
+            meta_parts.append(f"Model: {model_display}")
+        if msg_lang:
+            lang_display = LANGUAGE_OPTIONS.get(str(msg_lang), str(msg_lang))
+            meta_parts.append(f"Language: {lang_display}")
+        if isinstance(elapsed, (int, float)):
+            meta_parts.append(f"Response time: {elapsed:.2f}s")
+        if meta_parts:
+            st.caption(" · ".join(meta_parts))
 
 
 def _render_welcome() -> None:
@@ -617,19 +636,19 @@ def _run_assistant_turn(
         t0 = time.perf_counter()
         try:
             st.session_state.is_generating = True
-            response = run_improver(
-                request=prompt,
-                lang=lang,
-                thinking=thinking,
-                web_search=web_search,
-                uploads=uploads or None,
-                repo_url=repo_url or None,
-            )
-            sources = list(response.sources or [])
-            warnings = list(response.warnings or [])
-            streamed = st.write_stream(response.stream)
+            with st.spinner("Generating improved prompt…"):
+                response = run_improver(
+                    request=prompt,
+                    lang=lang,
+                    thinking=thinking,
+                    web_search=web_search,
+                    uploads=uploads or None,
+                    repo_url=repo_url or None,
+                )
+                sources = list(response.sources or [])
+                warnings = list(response.warnings or [])
+                assistant_text = "".join(response.stream).strip()
             elapsed = time.perf_counter() - t0
-            assistant_text = str(streamed or "").strip()
             if not assistant_text:
                 raise ImproverError(
                     f"Model `{response.model_id}` returned an empty response. Please try again."
@@ -648,8 +667,10 @@ def _run_assistant_turn(
             }
             if replace_idx is not None and 0 <= replace_idx < len(st.session_state.messages):
                 st.session_state.messages[replace_idx] = assistant_msg
+                st.session_state.selected_prompt_idx = replace_idx
             else:
                 st.session_state.messages.append(assistant_msg)
+                st.session_state.selected_prompt_idx = len(st.session_state.messages) - 1
 
             st.session_state.is_generating = False
             _persist_active_chat(lang=lang)
@@ -732,7 +753,7 @@ def main() -> None:
     st.set_page_config(
         page_title="Prompt Improver",
         page_icon=str(_LOGO_PATH),
-        layout="centered",
+        layout="wide",
         initial_sidebar_state="expanded",
     )
     _init_session_state()
@@ -764,51 +785,80 @@ def main() -> None:
             _render_welcome()
 
     messages: list[dict[str, object]] = st.session_state.messages
-    last_assistant_idx = max(
-        (idx for idx, m in enumerate(messages) if m.get("role") == "assistant"),
-        default=-1,
-    )
+    valid_assistant_indices = [
+        idx
+        for idx, m in enumerate(messages)
+        if m.get("role") == "assistant" and not m.get("error") and str(m.get("content") or "").strip()
+    ]
+    last_assistant_idx = max(valid_assistant_indices, default=-1)
 
-    # Render conversation history
-    for idx, message in enumerate(messages):
-        if pending_regen_idx is not None and idx == pending_regen_idx:
-            regen_prompt = _find_preceding_user_prompt(messages, idx)
-            if regen_prompt:
-                _run_assistant_turn(
-                    prompt=regen_prompt,
-                    thinking=thinking,
-                    web_search=web_search,
-                    repo_url=repo_url,
-                    uploads=list(st.session_state.last_uploads),
-                    replace_idx=idx,
-                )
-                return
+    selected_idx = st.session_state.selected_prompt_idx
+    if selected_idx not in valid_assistant_indices:
+        selected_idx = last_assistant_idx if last_assistant_idx >= 0 else None
+        st.session_state.selected_prompt_idx = selected_idx
 
-        role = str(message.get("role") or "assistant")
-        avatar = str(_LOGO_PATH) if role == "assistant" else None
-        with st.chat_message(role, avatar=avatar):
-            if message.get("error"):
-                st.error(str(message["error"]))
-            else:
-                st.markdown(str(message.get("content") or ""))
-            if role == "user":
-                attachments = message.get("attachments")
-                if isinstance(attachments, list) and attachments:
-                    st.caption(f"Attached: {', '.join(str(a) for a in attachments)}")
-            if role == "assistant":
-                if not message.get("error"):
-                    _render_assistant_actions(
-                        message=message,
-                        msg_idx=idx,
-                        is_last_assistant=(idx == last_assistant_idx),
-                        original_prompt=_find_preceding_user_prompt(messages, idx),
+    has_prompt_panel = selected_idx is not None
+
+    def _render_chat_history() -> bool:
+        """Render user messages and short assistant replies. Returns True if regen ran."""
+        for idx, message in enumerate(messages):
+            if pending_regen_idx is not None and idx == pending_regen_idx:
+                regen_prompt = _find_preceding_user_prompt(messages, idx)
+                if regen_prompt:
+                    _run_assistant_turn(
+                        prompt=regen_prompt,
+                        thinking=thinking,
+                        web_search=web_search,
+                        repo_url=repo_url,
+                        uploads=list(st.session_state.last_uploads),
+                        replace_idx=idx,
                     )
-                _render_warnings_panel(
-                    warnings=list(message.get("warnings") or []),
-                )
-                _render_sources_panel(
-                    sources=list(message.get("sources") or []),
-                )
+                    return True
+
+            role = str(message.get("role") or "assistant")
+            avatar = str(_LOGO_PATH) if role == "assistant" else None
+            with st.chat_message(role, avatar=avatar):
+                if role == "user":
+                    st.markdown(str(message.get("content") or ""))
+                    attachments = message.get("attachments")
+                    if isinstance(attachments, list) and attachments:
+                        st.caption(f"Attached: {', '.join(str(a) for a in attachments)}")
+                else:
+                    if message.get("error"):
+                        st.error(str(message["error"]))
+                    else:
+                        st.markdown(_short_assistant_reply(message))
+                        if len(valid_assistant_indices) > 1:
+                            st.button(
+                                "Viewing in panel" if idx == selected_idx else "View prompt",
+                                key=f"view_prompt_{idx}",
+                                disabled=(idx == selected_idx),
+                                on_click=_select_prompt_panel,
+                                args=(idx,),
+                            )
+                    _render_warnings_panel(
+                        warnings=list(message.get("warnings") or []),
+                    )
+                    _render_sources_panel(
+                        sources=list(message.get("sources") or []),
+                    )
+        return False
+
+    if has_prompt_panel and selected_idx is not None:
+        col_chat, col_panel = st.columns([1.0, 1.15], gap="large")
+        with col_chat:
+            if _render_chat_history():
+                return
+        with col_panel:
+            _render_generated_prompt_panel(
+                message=messages[selected_idx],
+                msg_idx=selected_idx,
+                is_last_assistant=(selected_idx == last_assistant_idx),
+                original_prompt=_find_preceding_user_prompt(messages, selected_idx),
+            )
+    else:
+        if _render_chat_history():
+            return
 
     # Unified bottom chat composer (+ menu for upload/web search/thinking, mic left of send)
     with st.bottom:
