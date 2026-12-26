@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
+import re
 import sys
 import time
 import uuid
@@ -1043,6 +1044,53 @@ def _persist_active_chat(lang: str) -> None:
         st.session_state.history_warning = "Could not save chat history."
 
 
+_EN_GREETINGS = {
+    "hi",
+    "hello",
+    "hey",
+    "good morning",
+    "good afternoon",
+    "good evening",
+}
+_TR_GREETINGS = {
+    "merhaba",
+    "selam",
+    "selamlar",
+    "günaydın",
+    "gunaydin",
+    "iyi akşamlar",
+    "iyi aksamlar",
+    "iyi günler",
+    "iyi gunler",
+    "naber",
+}
+_GREETING_STRIP_RE = re.compile(r"[^\w\sçğıöşüÇĞİÖŞÜ]", re.UNICODE)
+
+
+def _detect_pure_greeting(
+    prompt: str,
+    *,
+    uploads: Sequence[object] | None = None,
+    repo_url: str | None = None,
+) -> tuple[str, str] | None:
+    """Return (lang, reply) for pure EN/TR greetings with no uploads or repo URL, else None."""
+    if uploads or (repo_url or "").strip():
+        return None
+    cleaned = _GREETING_STRIP_RE.sub("", (prompt or "").strip().lower())
+    normalized = " ".join(cleaned.split())
+    if normalized in _EN_GREETINGS:
+        return (
+            "en",
+            "Hi! What request, document, or repository would you like PIAI to turn into a structured prompt?",
+        )
+    if normalized in _TR_GREETINGS:
+        return (
+            "tr",
+            "Merhaba! PIAI'nin yapılandırılmış bir isteme dönüştürmesini istediğiniz görev, belge veya depo nedir?",
+        )
+    return None
+
+
 def _run_assistant_turn(
     prompt: str,
     thinking: bool,
@@ -1052,6 +1100,24 @@ def _run_assistant_turn(
     replace_idx: int | None = None,
 ) -> None:
     """Detect language, run backend, record metadata, persist, and rerun."""
+    greeting = _detect_pure_greeting(prompt, uploads=uploads, repo_url=repo_url)
+    if greeting is not None and replace_idx is None:
+        greet_lang, greet_reply = greeting
+        st.session_state.messages.append(
+            {
+                "role": "assistant",
+                "content": greet_reply,
+                "is_greeting": True,
+                "sources": [],
+                "warnings": [],
+                "lang": greet_lang,
+            }
+        )
+        st.session_state.is_generating = False
+        _persist_active_chat(lang=greet_lang)
+        st.rerun()
+        return
+
     lang = detect_language(prompt)
     sources: list[dict[str, str]] = []
     warnings: list[str] = []
@@ -1236,7 +1302,12 @@ def main() -> None:
     valid_assistant_indices = [
         idx
         for idx, m in enumerate(messages)
-        if m.get("role") == "assistant" and not m.get("error") and str(m.get("content") or "").strip()
+        if (
+            m.get("role") == "assistant"
+            and not m.get("error")
+            and not m.get("is_greeting")
+            and str(m.get("content") or "").strip()
+        )
     ]
     last_assistant_idx = max(valid_assistant_indices, default=-1)
 
@@ -1270,14 +1341,17 @@ def main() -> None:
                 else:
                     if message.get("error"):
                         st.error(str(message["error"]))
+                    elif message.get("is_greeting"):
+                        st.markdown(str(message.get("content") or ""))
                     else:
                         st.markdown(_short_assistant_reply(message))
-                    _render_warnings_panel(
-                        warnings=list(message.get("warnings") or []),
-                    )
-                    _render_sources_panel(
-                        sources=list(message.get("sources") or []),
-                    )
+                    if not message.get("is_greeting"):
+                        _render_warnings_panel(
+                            warnings=list(message.get("warnings") or []),
+                        )
+                        _render_sources_panel(
+                            sources=list(message.get("sources") or []),
+                        )
         return False
 
     if _render_chat_history():

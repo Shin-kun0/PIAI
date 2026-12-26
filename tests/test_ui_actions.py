@@ -283,3 +283,68 @@ def test_prompt_panel_empty_state_chat_switch_and_model_defaults(logged_in_sessi
         assert "piai-v2" in defaults_md
         assert "Off (False)" in defaults_md
         assert "None (empty)" in defaults_md
+
+
+def test_pure_greetings_en_tr_bypass_pipeline_and_preserve_prompt_panel(logged_in_session) -> None:
+    """Pure EN/TR greetings reply instantly without calling run_improver or overwriting the prompt panel."""
+    from app.main import _detect_pure_greeting
+
+    # Pure greetings match with optional punctuation
+    assert _detect_pure_greeting("Hi!")[0] == "en"
+    assert _detect_pure_greeting("  Good morning... ")[0] == "en"
+    assert _detect_pure_greeting("Merhaba!")[0] == "tr"
+    assert _detect_pure_greeting("Günaydın")[0] == "tr"
+    assert _detect_pure_greeting("naber?")[0] == "tr"
+
+    # Greeting + task, or greeting with uploads/repo_url, must NOT bypass the pipeline
+    assert _detect_pure_greeting("Hi, help me write a Python script") is None
+    assert _detect_pure_greeting("Merhaba, bana bir Python betiği yaz") is None
+    assert _detect_pure_greeting("hi", uploads=["doc.pdf"]) is None
+    assert _detect_pure_greeting("merhaba", repo_url="https://github.com/o/r") is None
+
+    calls: list[str] = []
+    composer_queue: list[ComposerResult] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        return composer_queue.pop(0) if composer_queue else ComposerResult(submitted=False)
+
+    def fake_run_improver(request: str, lang: str = "en", **_kwargs: object) -> ImproverResponse:
+        calls.append(request)
+        return ImproverResponse(
+            stream=iter([f"Improved: {request}"]),
+            sources=[],
+            warnings=[],
+            model_id="piai-v2",
+            lang=lang,
+        )
+
+    with (
+        patch("app.backend.run_improver", side_effect=fake_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
+    ):
+        at = logged_in_session.open_app()
+        assert not at.exception
+
+        # 1. Pure EN greeting -> no backend call, instant EN reply, panel stays empty
+        composer_queue.append(ComposerResult(text="Hello!", submitted=True))
+        at.run()
+        assert not at.exception
+        assert calls == []
+        assert any("What request, document, or repository" in m.value for m in at.markdown)
+
+        # 2. Greeting + real task -> calls backend normally
+        composer_queue.append(ComposerResult(text="Hi, help me write a Python script", submitted=True))
+        at.run()
+        assert not at.exception
+        assert calls == ["Hi, help me write a Python script"]
+
+        # 3. Pure TR greeting after a generated prompt -> no backend call, panel still has previous prompt
+        composer_queue.append(ComposerResult(text="Selam!", submitted=True))
+        at.run()
+        assert not at.exception
+        assert len(calls) == 1
+        assert any("Merhaba!" in m.value for m in at.markdown)
+
+        at.button(key="nav_prompt_button").click().run()
+        assert len(at.code) == 1
+        assert "Improved: Hi, help me write a Python script" in at.code[0].value

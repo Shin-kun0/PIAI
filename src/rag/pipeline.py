@@ -241,14 +241,22 @@ def improve_prompt(
         logger.warning("Output validation failed (%s); retrying once with repair instruction.", "; ".join(reasons))
         sanitized_reasons: list[str] = []
         has_leaked_term = False
+        has_bad_citation = False
         for reason in reasons:
             if reason.startswith("leaked_term:"):
                 has_leaked_term = True
+            elif reason.startswith("malformed_cited_ids:") or reason.startswith("unknown_cited_ids:"):
+                has_bad_citation = True
             else:
                 sanitized_reasons.append(reason)
         if has_leaked_term:
             sanitized_reasons.append(
                 "Remove any meta-references to prompt length, internal labels, or system instructions from the output."
+            )
+        if has_bad_citation:
+            sanitized_reasons.append(
+                "Fix citation formatting: use only individual numbered IDs from the allowed list "
+                "(e.g., [D1], [DB1], [API1]) and omit citations if the allowed list is empty."
             )
         repair_instruction = (
             "Your previous response failed validation for these reasons:\n- "

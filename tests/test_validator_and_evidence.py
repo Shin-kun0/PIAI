@@ -163,6 +163,50 @@ def test_repair_instruction_does_not_echo_leaked_term() -> None:
     assert res.warnings == []
 
 
+def test_malformed_cited_ids_vs_normal_placeholders_and_sanitized_retry() -> None:
+    from src.rag.pipeline import improve_prompt
+
+    # [API#] is a broken PIAI citation (API is a valid prefix), whereas [URL] / [ENDPOINT] are normal placeholders
+    with_placeholders = (
+        "## Role\nSenior Engineer.\n"
+        "## Context\nCalling [URL] at [ENDPOINT].\n"
+        "## Task\nValidate input and return 400 on error.\n"
+        "## Constraints\n- Preserve schema.\n"
+        "## Output format\nMarkdown.\n"
+        "## Acceptance criteria\n- Tests pass.\n"
+        "## Assumptions / Open questions\n- None."
+    )
+    assert validate_output(with_placeholders, "en", allowed_ids=set()) == []
+
+    with_broken_cite = with_placeholders.replace("Preserve schema.", "Preserve schema [API#].")
+    reasons = validate_output(with_broken_cite, "en", allowed_ids=set())
+    assert any(r.startswith("malformed_cited_ids:") and "[API#]" in r for r in reasons)
+
+    captured_repair_prompts: list[str] = []
+    calls = 0
+
+    def mock_llm(msgs, _model):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return with_broken_cite
+        captured_repair_prompts.append(msgs[-1]["content"])
+        return with_placeholders
+
+    res = improve_prompt(
+        request="validate api input",
+        lang="en",
+        retrieve_fn=lambda *_a, **_kw: [],
+        query_patterns_fn=lambda *_a, **_kw: [],
+        llm_callable=mock_llm,
+    )
+    assert calls == 2
+    assert len(captured_repair_prompts) == 1
+    assert "[API#]" not in captured_repair_prompts[0]
+    assert "Fix citation formatting" in captured_repair_prompts[0]
+    assert res.warnings == []
+
+
 def test_extract_pdf_pages_end_to_end(tmp_path: Path) -> None:
     from src.ingest.pipeline import extract_pdf_pages
 
