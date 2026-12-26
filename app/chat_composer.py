@@ -138,6 +138,14 @@ _COMPOSER_HTML = f"""\
 
         <button
           type="button"
+          id="mic-lang-btn"
+          class="pi-lang-btn"
+          aria-label="Switch voice language"
+          title="Voice language (click to switch EN / TR)"
+        >EN</button>
+
+        <button
+          type="button"
           id="mic-btn"
           class="pi-icon-btn pi-mic-btn"
           aria-label="Voice input"
@@ -297,6 +305,34 @@ _COMPOSER_CSS = """\
   color: var(--st-text-color, inherit);
   opacity: 0.72;
   margin-right: 0.1rem;
+}
+.pi-lang-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  min-width: 32px;
+  padding: 0 0.42rem;
+  border-radius: 7px;
+  border: 1px solid var(--st-border-color, rgba(160, 155, 195, 0.35));
+  background: transparent;
+  color: var(--st-text-color, #F1EFF8);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  opacity: 0.8;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+.pi-lang-btn:hover {
+  opacity: 1;
+  border-color: var(--st-primary-color, #B9A7F7);
+  color: var(--st-primary-color, #B9A7F7);
+}
+.pi-lang-btn:focus-visible {
+  outline: 2px solid var(--st-primary-color, #B9A7F7);
+  outline-offset: 2px;
 }
 .pi-mic-error {
   display: flex;
@@ -472,6 +508,7 @@ export default function (component) {{
   const fileInput = parentElement.querySelector("#file-input");
   const filesRow = parentElement.querySelector("#files-row");
   const micBtn = parentElement.querySelector("#mic-btn");
+  const micLangBtn = parentElement.querySelector("#mic-lang-btn");
   const micStatus = parentElement.querySelector("#mic-status");
   const micErrorBox = parentElement.querySelector("#mic-error");
   const micErrorText = parentElement.querySelector("#mic-error-text");
@@ -507,7 +544,28 @@ export default function (component) {{
     textarea.placeholder = data.placeholder;
   }}
 
-  const lang = data && data.lang === "tr-TR" ? "tr-TR" : "en-US";
+  const defaultLang = data && data.lang === "tr-TR" ? "tr-TR" : "en-US";
+  if (!state.voiceLang) {{
+    state.voiceLang = defaultLang;
+  }}
+  const getVoiceLang = () => state.voiceLang || defaultLang;
+  const syncLangBtn = () => {{
+    if (!micLangBtn) return;
+    const cur = getVoiceLang();
+    const isTr = cur === "tr-TR";
+    micLangBtn.textContent = isTr ? "TR" : "EN";
+    micLangBtn.title = isTr
+      ? "Sesli giriş dili: Türkçe (TR) — EN için tıkla"
+      : "Voice language: English (EN) — click for TR";
+    micBtn.title = isTr ? "Sesli giriş (tr-TR)" : "Voice input (en-US)";
+  }};
+  if (micLangBtn) {{
+    micLangBtn.onclick = () => {{
+      state.voiceLang = getVoiceLang() === "tr-TR" ? "en-US" : "tr-TR";
+      syncLangBtn();
+    }};
+  }}
+  syncLangBtn();
   const isDisabled = Boolean(data && data.disabled);
 
   // Inject local Whisper transcript into the input box for review (never auto-send)
@@ -731,7 +789,7 @@ export default function (component) {{
       isSecureContext: Boolean(window.isSecureContext),
       origin: window.location ? window.location.origin : "unknown",
       inIframe,
-      lang,
+      lang: getVoiceLang(),
       rawError: rawError ? String(rawError) : undefined,
     }};
     console.error("[PIAI Mic]", diag);
@@ -753,7 +811,7 @@ export default function (component) {{
   }}
 
   micBtn.classList.remove("is-hidden");
-  micBtn.title = lang === "tr-TR" ? "Sesli giriş (tr-TR)" : "Voice input (en-US)";
+  syncLangBtn();
 
   const updateMicUI = (listening, statusText = "") => {{
     state.listening = listening;
@@ -783,7 +841,7 @@ export default function (component) {{
       case "no-speech":
         return "No speech detected. Click the mic and speak clearly.";
       case "language-not-supported":
-        return `Browser does not support speech recognition for ${{lang}}.`;
+        return `Browser does not support speech recognition for ${{getVoiceLang()}}.`;
       case "aborted":
         return "Voice input was stopped.";
       default:
@@ -831,7 +889,8 @@ export default function (component) {{
           updateMicUI(false, "");
           return;
         }}
-        updateMicUI(false, lang === "tr-TR" ? "Yerel Whisper ile çevriliyor…" : "Transcribing locally…");
+        const activeLang = getVoiceLang();
+        updateMicUI(false, activeLang === "tr-TR" ? "Yerel Whisper ile çevriliyor…" : "Transcribing locally…");
         const reader = new FileReader();
         reader.onloadend = () => {{
           const dataUrl = typeof reader.result === "string" ? reader.result : "";
@@ -841,7 +900,7 @@ export default function (component) {{
             setTriggerValue("audio_fallback", {{
               audio_b64: b64,
               mime_type: mimeType,
-              lang: lang === "tr-TR" ? "tr" : "en",
+              lang: activeLang === "tr-TR" ? "tr" : "en",
             }});
           }}
         }};
@@ -849,7 +908,8 @@ export default function (component) {{
       }};
 
       recorder.start();
-      const label = noticeText || (lang === "tr-TR" ? "Yerel kayıt…" : "Recording (local)…");
+      const activeLang = getVoiceLang();
+      const label = noticeText || (activeLang === "tr-TR" ? "Yerel kayıt…" : "Recording (local)…");
       updateMicUI(true, label);
     }} catch (permErr) {{
       const errName = (permErr && permErr.name) || "PermissionError";
@@ -892,10 +952,11 @@ export default function (component) {{
     }}
 
     // Use local faster-whisper recording if Web Speech is unsupported or previously hit network error
+    const activeLang = getVoiceLang();
     if (state.useLocalFallback || !SpeechRecognition) {{
       const notice = !SpeechRecognition
-        ? (lang === "tr-TR" ? "Yerel Whisper kaydı…" : "Local Whisper recording…")
-        : (lang === "tr-TR" ? "Yerel kayıt…" : "Recording (local)…");
+        ? (activeLang === "tr-TR" ? "Yerel Whisper kaydı…" : "Local Whisper recording…")
+        : (activeLang === "tr-TR" ? "Yerel kayıt…" : "Recording (local)…");
       await startLocalRecording(notice);
       return;
     }}
@@ -919,7 +980,7 @@ export default function (component) {{
     }}
 
     const recognition = new SpeechRecognition();
-    recognition.lang = lang;
+    recognition.lang = activeLang;
     recognition.interimResults = true;
     recognition.continuous = true;
     recognition.maxAlternatives = 1;
@@ -931,7 +992,7 @@ export default function (component) {{
     let finalTranscript = "";
 
     recognition.onstart = () => {{
-      updateMicUI(true, lang === "tr-TR" ? "Dinleniyor…" : "Listening…");
+      updateMicUI(true, activeLang === "tr-TR" ? "Dinleniyor…" : "Listening…");
     }};
 
     recognition.onresult = (event) => {{
@@ -960,7 +1021,7 @@ export default function (component) {{
         // Automatically switch to local faster-whisper recording and inform the user
         state.useLocalFallback = true;
         showMicError(code, describeSpeechError("network"), event && event.message);
-        startLocalRecording(lang === "tr-TR" ? "Yerel Whisper kaydı…" : "Local Whisper recording…");
+        startLocalRecording(activeLang === "tr-TR" ? "Yerel Whisper kaydı…" : "Local Whisper recording…");
         return;
       }}
       if (code !== "aborted" || !state.manualStop) {{

@@ -172,18 +172,13 @@ def apply_theme(mode: str = "system") -> str:
 
         /* Component CSS */
         /* App canvas, top header & readable reading width (~760px) */
-        html,
-        body {{
-            background-color: var(--bg);
+        html {{
+            background-color: var(--bg) !important;
             color: var(--text);
         }}
-        .stApp {{
-            background-color: transparent !important;
-            color: var(--text);
-            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-            position: relative;
-            z-index: 1;
-        }}
+        body,
+        #root,
+        .stApp,
         [data-testid="stAppViewContainer"],
         [data-testid="stMain"] {{
             background-color: transparent !important;
