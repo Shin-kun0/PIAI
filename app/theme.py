@@ -284,7 +284,7 @@ def apply_theme(mode: str = "system") -> str:
             border-color: var(--border) !important;
         }}
 
-        /* Top-right controls: Settings gear pill + three-way theme switcher pill */
+        /* Top-right controls: Prompt icon + Account icon + three-way theme switcher pill */
         .st-key-pi_theme_switcher {{
             position: fixed;
             top: 10px;
@@ -292,6 +292,8 @@ def apply_theme(mode: str = "system") -> str:
             z-index: 1000010;
             width: fit-content !important;
             max-width: calc(100vw - 72px);
+            flex-wrap: nowrap !important;
+            gap: 8px !important;
         }}
         .st-key-nav_prompt_button,
         .st-key-nav_settings_button,

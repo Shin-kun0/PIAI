@@ -555,18 +555,24 @@ def _render_theme_switcher() -> None:
     is_prompt_open = bool(st.session_state.get("prompt_panel_open", False))
     is_generating = bool(st.session_state.get("is_generating", False))
     has_warnings = _latest_assistant_has_warnings()
+    if has_warnings:
+        st.markdown(
+            "<style>.st-key-nav_prompt_button button::after{"
+            'content:"";position:absolute;top:4px;right:4px;width:8px;height:8px;'
+            "border-radius:999px;background-color:var(--warning);"
+            "border:1.5px solid var(--surface);pointer-events:none;}</style>",
+            unsafe_allow_html=True,
+        )
     with st.container(key="pi_theme_switcher", horizontal=True, vertical_alignment="center"):
         if isinstance(user, dict):
-            prompt_wrap_key = "pi_nav_prompt_has_warnings" if has_warnings else "pi_nav_prompt_wrap"
-            with st.container(key=prompt_wrap_key):
-                st.button(
-                    "",
-                    key="nav_prompt_button",
-                    type="primary" if is_prompt_open else "secondary",
-                    help=_generated_prompt_tooltip(),
-                    disabled=is_generating,
-                    on_click=_toggle_prompt_panel,
-                )
+            st.button(
+                "",
+                key="nav_prompt_button",
+                type="primary" if is_prompt_open else "secondary",
+                help=_generated_prompt_tooltip(),
+                disabled=is_generating,
+                on_click=_toggle_prompt_panel,
+            )
             st.button(
                 "",
                 icon=":material/person:",
