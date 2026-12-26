@@ -166,3 +166,24 @@ def test_app_welcome_cards_submit_once_and_reset_on_new_chat(logged_in_session) 
             btn.key for btn in at.button if btn.key and btn.key.startswith("example_card_")
         ]
         assert restored_card_keys == [f"example_card_{idx}" for idx in range(4)]
+
+
+def test_light_mode_enforces_dark_text_and_whatsapp_alignment() -> None:
+    """Light mode uses dark high-contrast text on light surfaces and WhatsApp-style left/right chat alignment."""
+    from unittest.mock import patch
+    from app.theme import LIGHT_PALETTE, apply_theme
+
+    # Dark text on light background & surface
+    assert LIGHT_PALETTE["text"] == "#1E1B2E"
+    assert LIGHT_PALETTE["bg"] == "#F8F6FD"
+    assert LIGHT_PALETTE["surface"] == "#FFFFFF"
+
+    captured_css: list[str] = []
+    with patch("app.theme.st.markdown", side_effect=lambda html, **_kw: captured_css.append(html)):
+        apply_theme("light")
+
+    css = "\n".join(captured_css)
+    assert "color: var(--text) !important;" in css
+    assert "margin-left: auto !important;" in css
+    assert "margin-right: auto !important;" in css
+    assert "max-width: 78% !important;" in css
