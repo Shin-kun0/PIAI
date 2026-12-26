@@ -141,9 +141,11 @@ def test_prefs_roundtrip_and_corrupt_recovery(tmp_path: Path) -> None:
     assert load_theme_pref(path=prefs_file) == "system"
 
 
-def test_theme_switcher_keeps_chat_state_and_makes_zero_backend_calls(tmp_path: Path) -> None:
+def test_theme_switcher_keeps_chat_state_and_makes_zero_backend_calls(
+    tmp_path: Path,
+    logged_in_session,
+) -> None:
     """Switching system/dark/light preserves chat, model, repo URL, and never calls backend."""
-    chats_file = tmp_path / "chats.json"
     prefs_file = tmp_path / "prefs.json"
     calls: list[str] = []
 
@@ -170,11 +172,10 @@ def test_theme_switcher_keeps_chat_state_and_makes_zero_backend_calls(tmp_path: 
         )
 
     with (
-        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
         patch("app.ui_prefs.DEFAULT_PREFS_FILE", prefs_file),
         patch("app.backend.run_improver", side_effect=fake_run_improver),
     ):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        at = logged_in_session.open_app()
         assert not at.exception
         assert at.session_state["ui_theme_mode"] == "system"
 
@@ -205,7 +206,7 @@ def test_theme_switcher_keeps_chat_state_and_makes_zero_backend_calls(tmp_path: 
 
         # Fresh session loads persisted pref on first render
         save_theme_pref("light", path=prefs_file)
-        at_fresh = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        at_fresh = logged_in_session.open_app()
         assert not at_fresh.exception
         assert at_fresh.session_state["ui_theme_mode"] == "light"
         assert at_fresh.get_by_key("ui_theme_mode").value == "light"

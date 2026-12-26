@@ -247,9 +247,11 @@ def test_lavender_palette_contrast_ratios_pass_wcag_aa_in_both_themes() -> None:
             assert ratio >= 3.0, f"{mode} {label}: {ratio:.2f}:1 < 3.0:1"
 
 
-def test_apptest_loads_in_both_themes_and_example_cards_submit_once(tmp_path: Path) -> None:
+def test_apptest_loads_in_both_themes_and_example_cards_submit_once(
+    tmp_path: Path,
+    logged_in_session,
+) -> None:
     """App loads cleanly in system/dark/light modes, and clicking an example card calls backend once."""
-    chats_file = tmp_path / "chats.json"
     prefs_file = tmp_path / "prefs.json"
 
     for mode in ("system", "dark", "light"):
@@ -278,15 +280,12 @@ def test_apptest_loads_in_both_themes_and_example_cards_submit_once(tmp_path: Pa
             )
 
         save_theme_pref(mode, path=prefs_file)
-        if chats_file.exists():
-            chats_file.unlink()
 
         with (
-            patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
             patch("app.ui_prefs.DEFAULT_PREFS_FILE", prefs_file),
             patch("app.backend.run_improver", side_effect=fake_run_improver),
         ):
-            at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+            at = logged_in_session.open_app()
             assert not at.exception
             assert at.session_state["ui_theme_mode"] == mode
 

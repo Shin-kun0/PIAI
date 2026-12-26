@@ -8,17 +8,16 @@ from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 import streamlit as st
 
+from app.accounts_db import save_user_chat
 from app.backend import ImproverResponse
 from app.chat_composer import ComposerResult
-from app.history_store import save_chat
 from app.main import _build_download_payload
 
 _APP_PATH = str(Path(__file__).resolve().parent.parent / "app" / "main.py")
 
 
-def test_result_actions_compare_downloads_and_regenerate(tmp_path: Path) -> None:
+def test_result_actions_compare_downloads_and_regenerate(logged_in_session) -> None:
     """Assistant replies render code, UTF-8 downloads, Compare columns, caption, and last-only Regenerate."""
-    chats_file = tmp_path / "chats.json"
     calls: list[dict[str, object]] = []
 
     def fake_run_improver(
@@ -64,12 +63,11 @@ def test_result_actions_compare_downloads_and_regenerate(tmp_path: Path) -> None
         )
 
     with (
-        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
         patch("app.backend.run_improver", side_effect=fake_run_improver),
         patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
         patch.object(st, "download_button", wraps=st.download_button) as spy_dl,
     ):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        at = logged_in_session.open_app()
         assert not at.exception
 
         # First turn via example card
@@ -175,10 +173,10 @@ def test_result_actions_compare_downloads_and_regenerate(tmp_path: Path) -> None
         assert len(calls) == calls_before_regen + 1
 
 
-def test_reloaded_saved_chat_has_working_actions_and_known_metadata_only(tmp_path: Path) -> None:
+def test_reloaded_saved_chat_has_working_actions_and_known_metadata_only(logged_in_session) -> None:
     """Reloaded chats render copy/downloads/Compare/Regenerate and omit unknown response time."""
-    chats_file = tmp_path / "chats.json"
-    save_chat(
+    save_user_chat(
+        logged_in_session.user_id,
         {
             "id": "saved-1",
             "model": "tuned",
@@ -188,7 +186,7 @@ def test_reloaded_saved_chat_has_working_actions_and_known_metadata_only(tmp_pat
                 {"role": "assistant", "content": "saved improved prompt — Türkçe"},
             ],
         },
-        path=chats_file,
+        db_path=logged_in_session.db_path,
     )
 
     sidebar_actions: list[dict[str, str]] = [{"type": "select", "id": "saved-1"}]
@@ -196,11 +194,8 @@ def test_reloaded_saved_chat_has_working_actions_and_known_metadata_only(tmp_pat
     def fake_sidebar_chats(*args: object, **kwargs: object) -> dict[str, str] | None:
         return sidebar_actions.pop(0) if sidebar_actions else None
 
-    with (
-        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
-        patch("app.sidebar_chats.render_sidebar_chats", side_effect=fake_sidebar_chats),
-    ):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+    with patch("app.sidebar_chats.render_sidebar_chats", side_effect=fake_sidebar_chats):
+        at = logged_in_session.open_app()
         assert not at.exception
 
         assert len(at.code) == 1

@@ -87,7 +87,7 @@ def test_palette_wcag_aa_contrast_ratios() -> None:
         assert ratio >= 4.5, f"{label} contrast {ratio:.2f}:1 is below 4.5:1"
 
 
-def test_app_welcome_cards_submit_once_and_reset_on_new_chat() -> None:
+def test_app_welcome_cards_submit_once_and_reset_on_new_chat(logged_in_session) -> None:
     """App loads cleanly, shows 4 example cards, submits once on click, and resets on New chat."""
     calls: list[dict[str, object]] = []
 
@@ -123,7 +123,7 @@ def test_app_welcome_cards_submit_once_and_reset_on_new_chat() -> None:
         )
 
     with patch("app.backend.run_improver", side_effect=fake_run_improver):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        at = logged_in_session.open_app()
         assert not at.exception
 
         # Sidebar has no Model radio and no Language selectbox; Thinking & Web search default off

@@ -91,9 +91,9 @@ def test_history_store_saves_only_attachment_names(tmp_path: Path) -> None:
 
 def test_apptest_auto_detects_language_and_has_no_sidebar_language_or_uploader(
     tmp_path: Path,
+    logged_in_session,
 ) -> None:
     """App has no Language selectbox or sidebar uploader, and passes detected lang to backend."""
-    chats_file = tmp_path / "chats.json"
     prefs_file = tmp_path / "prefs.json"
     calls: list[dict[str, object]] = []
 
@@ -135,12 +135,11 @@ def test_apptest_auto_detects_language_and_has_no_sidebar_language_or_uploader(
         return ComposerResult(submitted=False)
 
     with (
-        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
         patch("app.ui_prefs.DEFAULT_PREFS_FILE", prefs_file),
         patch("app.backend.run_improver", side_effect=fake_run_improver),
         patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
     ):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        at = logged_in_session.open_app()
         assert not at.exception
 
         # No Language selectbox, no sidebar file uploader, no language pill, no keyboard hint
