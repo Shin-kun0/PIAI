@@ -140,25 +140,31 @@ def improve_prompt(
     model: str = "base",
     *,
     thinking: bool = False,
+    web_search: bool = False,
     github_repo: str | None = None,
     prompt_config: str = "b",
     k: int = 5,
     retrieve_fn: Callable[..., list[Chunk]] | None = None,
     query_patterns_fn: Callable[[str, str], list[PatternRecord]] | None = None,
     fetch_repo_fn: Callable[[str, str], RepoContext] | None = None,
+    web_search_fn: Callable[[str, int], tuple[list[dict[str, str]], str | None]] | None = None,
     llm_callable: Callable[..., str] | None = None,
 ) -> ImprovedPrompt:
     """Run the end-to-end Prompt Improver pipeline.
 
     Steps:
     1. Language & task-type routing.
-    2. Retrieve chunks, query SQLite patterns, and optionally fetch GitHub repo context.
-    3. Build EvidencePack with stable D#/DB#/API1 IDs and planted-instruction warnings.
+    2. Retrieve chunks, query SQLite patterns, optionally fetch GitHub repo context and `ddgs` web search.
+    3. Build EvidencePack with stable D#/DB#/API# IDs and planted-instruction warnings.
     4. Select Prompt Config A or B and call the LLM with ``thinking`` passed to Ollama's ``think`` flag.
     5. Strip any reasoning trace, then validate output (7 headers in order, cited IDs exist, language match).
     6. On validation failure, retry once with a repair instruction; if still invalid,
-       return the output with a clear note in ``limitations``.
+       return the output with a clear note in ``limitations`` and ``warnings``.
     """
+    from src.safety.injection import detect_planted_instructions
+    from src.sources.web_search import search_web as default_search_web
+    from src.types import EvidenceItem
+
     effective_lang = route_language(request, lang)
     task_type = route_task_type(request)
     session_id = uploads[0] if uploads else None
@@ -166,6 +172,7 @@ def improve_prompt(
     _retrieve = retrieve_fn or default_retrieve
     _query_patterns = query_patterns_fn or default_query_patterns
     _fetch_repo = fetch_repo_fn or default_fetch_repo_context
+    _search_web = web_search_fn or default_search_web
 
     def _invoke_llm(msgs: list[dict[str, str]]) -> str:
         if llm_callable is not None:
@@ -190,6 +197,35 @@ def improve_prompt(
 
     evidence_pack = build_evidence_pack(chunks, records, repo_context)
 
+    sources: list[dict[str, str]] = []
+    if repo_context is not None and not repo_context.error and repo_context.url:
+        sources.append({"title": f"{repo_context.owner}/{repo_context.repo}", "url": repo_context.url})
+
+    extra_warnings: list[str] = []
+    if web_search:
+        web_results, web_warning = _search_web(request, 3)
+        if web_warning:
+            extra_warnings.append(web_warning)
+        next_api_idx = 2 if "API1" in evidence_pack.items else 1
+        for item in web_results:
+            eid = f"API{next_api_idx}"
+            next_api_idx += 1
+            title = str(item.get("title") or "").strip()
+            url = str(item.get("url") or "").strip()
+            snippet = str(item.get("snippet") or "").strip()
+            evidence_pack.items[eid] = EvidenceItem(
+                id=eid,
+                source_type="api",
+                label=f"web:{title or url}",
+                content=f"{title}: {snippet} ({url})" if url else f"{title}: {snippet}",
+                metadata={"url": url, "title": title, "origin": "ddgs"},
+            )
+            sources.append({"title": title or url, "url": url})
+        # Re-run planted-instruction scan to catch any injected instructions in web snippets
+        for w in detect_planted_instructions(evidence_pack):
+            if w not in evidence_pack.warnings:
+                evidence_pack.warnings.append(w)
+
     cfg_key = (prompt_config or "b").strip().lower()
     if cfg_key == "a":
         messages = config_a.build_messages(request, effective_lang, evidence_pack)
@@ -200,7 +236,7 @@ def improve_prompt(
     allowed_ids = set(evidence_pack.ids())
     reasons = validate_output(raw_output, effective_lang, allowed_ids=allowed_ids)
 
-    limitations: list[str] = []
+    limitations: list[str] = list(extra_warnings)
     if reasons:
         logger.warning("Output validation failed (%s); retrying once with repair instruction.", "; ".join(reasons))
         repair_instruction = (
@@ -222,5 +258,6 @@ def improve_prompt(
             )
 
     result = parse_improved_prompt(raw_output, evidence_pack, limitations=limitations)
+    result.sources = sources
     result.warnings = list(result.limitations)
     return result
