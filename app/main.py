@@ -604,6 +604,31 @@ def _render_theme_switcher() -> None:
         )
 
 
+def _build_chat_share_markdown(
+    messages: Sequence[dict[str, object]],
+    *,
+    title: str = "PIAI Chat",
+    stamp: str | None = None,
+) -> tuple[bytes, str]:
+    """Export the logged-in user's current chat (with generated prompts) as Markdown; never includes tokens."""
+    safe_title = (title or "PIAI Chat").strip() or "PIAI Chat"
+    lines: list[str] = [f"# {safe_title}", ""]
+    for msg in messages:
+        role = str(msg.get("role") or "").strip().lower()
+        content = str(msg.get("content") or "").strip()
+        if not content or msg.get("error"):
+            continue
+        if role == "user":
+            lines.extend(["## User", "", content, ""])
+        elif role == "assistant":
+            if msg.get("is_greeting"):
+                lines.extend(["## PIAI", "", content, ""])
+            else:
+                lines.extend(["## PIAI — Generated Prompt", "", content, ""])
+    ts = stamp or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    return "\n".join(lines).strip().encode("utf-8"), f"piai_chat_{ts}.md"
+
+
 def _render_sidebar() -> tuple[str, str]:
     """Render sidebar controls and return (repo_url, github_token)."""
     with st.sidebar:
@@ -613,6 +638,28 @@ def _render_sidebar() -> tuple[str, str]:
             width="stretch",
             on_click=_reset_chat,
         )
+
+        if _current_user_id() is not None and st.session_state.get("messages"):
+            first_user = next(
+                (
+                    str(m.get("content") or "").strip()
+                    for m in st.session_state.messages
+                    if m.get("role") == "user" and str(m.get("content") or "").strip()
+                ),
+                "PIAI Chat",
+            )
+            share_bytes, share_name = _build_chat_share_markdown(
+                st.session_state.messages,
+                title=first_user[:80],
+            )
+            st.download_button(
+                "Share chat (.md)",
+                data=share_bytes,
+                file_name=share_name,
+                mime="text/markdown",
+                key="share_chat_md_button",
+                width="stretch",
+            )
 
         _render_recent_chats()
 
@@ -1186,6 +1233,73 @@ _TR_GREETINGS = {
 }
 _GREETING_STRIP_RE = re.compile(r"[^a-zA-ZçğıöşüÇĞİÖŞÜ\s]", re.UNICODE)
 
+_EN_IDENTITY_HELP = {
+    "who are you",
+    "what are you",
+    "what is piai",
+    "whats piai",
+    "what can you do",
+    "what do you do",
+    "how can you help",
+    "how can you help me",
+    "how do you help",
+    "how do you help me",
+    "how does this work",
+    "how does piai work",
+    "what can you help with",
+    "what can you help me with",
+    "can you help me",
+    "help",
+    "help me",
+    "introduce yourself",
+    "tell me about yourself",
+}
+_TR_IDENTITY_HELP = {
+    "sen kimsin",
+    "kimsin",
+    "kimsin sen",
+    "nesin",
+    "sen nesin",
+    "piai nedir",
+    "piai ne",
+    "piai ne yapar",
+    "ne yapabilirsin",
+    "neler yapabilirsin",
+    "ne yapıyorsun",
+    "ne yapiyorsun",
+    "nasıl yardımcı olabilirsin",
+    "nasil yardimci olabilirsin",
+    "bana nasıl yardımcı olabilirsin",
+    "bana nasil yardimci olabilirsin",
+    "nasıl yardım edebilirsin",
+    "nasil yardim edebilirsin",
+    "bana nasıl yardım edebilirsin",
+    "bana nasil yardim edebilirsin",
+    "ne konuda yardımcı olabilirsin",
+    "ne konuda yardimci olabilirsin",
+    "yardım",
+    "yardim",
+    "kendini tanıt",
+    "kendini tanit",
+    "kendinden bahset",
+}
+
+_EN_INTRO_REPLY = (
+    "I'm PIAI, a prompt-improvement assistant. Share a rough task, upload a document, "
+    "or attach a GitHub repository, and I'll turn it into a clear, structured prompt "
+    "you can use with any coding agent."
+)
+_TR_INTRO_REPLY = (
+    "Ben PIAI, bir istem (prompt) geliştirme asistanıyım. Ham görevinizi yazın, "
+    "bir belge yükleyin veya bir GitHub deposu ekleyin; herhangi bir kodlama ajanıyla "
+    "kullanabileceğiniz net ve yapılandırılmış bir isteme dönüştüreyim."
+)
+
+
+def _normalize_instant_query(prompt: str) -> str:
+    cleaned = _GREETING_STRIP_RE.sub("", (prompt or "").strip().lower())
+    return " ".join(cleaned.split())
+
 
 def _detect_pure_greeting(
     prompt: str,
@@ -1196,8 +1310,7 @@ def _detect_pure_greeting(
     """Return (lang, reply) for pure EN/TR greetings with no uploads or repo URL, else None."""
     if uploads or (repo_url or "").strip():
         return None
-    cleaned = _GREETING_STRIP_RE.sub("", (prompt or "").strip().lower())
-    normalized = " ".join(cleaned.split())
+    normalized = _normalize_instant_query(prompt)
     if normalized in _EN_GREETINGS:
         return (
             "en",
@@ -1208,6 +1321,31 @@ def _detect_pure_greeting(
             "tr",
             "Merhaba! PIAI'nin yapılandırılmış bir isteme dönüştürmesini istediğiniz görev, belge veya depo nedir?",
         )
+    return None
+
+
+def _detect_identity_or_help(
+    prompt: str,
+    *,
+    uploads: Sequence[object] | None = None,
+    repo_url: str | None = None,
+) -> tuple[str, str] | None:
+    """Return (lang, reply) for pure EN/TR identity/help questions with no uploads or repo URL."""
+    if uploads or (repo_url or "").strip():
+        return None
+    normalized = _normalize_instant_query(prompt)
+    if not normalized:
+        return None
+    candidates = [normalized]
+    for prefix in sorted(_EN_GREETINGS | _TR_GREETINGS, key=len, reverse=True):
+        if normalized.startswith(prefix + " "):
+            candidates.append(normalized[len(prefix) + 1 :].strip())
+            break
+    for cand in candidates:
+        if cand in _EN_IDENTITY_HELP:
+            return ("en", _EN_INTRO_REPLY)
+        if cand in _TR_IDENTITY_HELP:
+            return ("tr", _TR_INTRO_REPLY)
     return None
 
 
@@ -1283,10 +1421,12 @@ def _run_assistant_turn(
     replace_idx: int | None = None,
     github_token: str = "",
 ) -> None:
-    """Detect pure greetings instantly, else launch background generation job that survives reruns."""
-    greeting = _detect_pure_greeting(prompt, uploads=uploads, repo_url=repo_url)
-    if greeting is not None and replace_idx is None:
-        greet_lang, greet_reply = greeting
+    """Detect pure greetings or identity/help questions instantly, else launch background generation job."""
+    instant = _detect_pure_greeting(
+        prompt, uploads=uploads, repo_url=repo_url
+    ) or _detect_identity_or_help(prompt, uploads=uploads, repo_url=repo_url)
+    if instant is not None and replace_idx is None:
+        greet_lang, greet_reply = instant
         st.session_state.messages.append(
             {
                 "role": "assistant",

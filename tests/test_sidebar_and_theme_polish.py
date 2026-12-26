@@ -30,3 +30,29 @@ def test_sidebar_chats_has_search_and_newest_oldest_sort() -> None:
     assert "No matching chats." in sidebar_chats._CHATS_JS
 
 
+def test_share_chat_markdown_export_includes_prompts_and_excludes_tokens() -> None:
+    """Share export outputs user turns and generated prompts in Markdown with no tokens."""
+    from app.main import _build_chat_share_markdown
+
+    messages = [
+        {"role": "user", "content": "Write a FastAPI health check", "token": "ghp_secret123"},
+        {
+            "role": "assistant",
+            "content": "## Role\nBackend Engineer\n## Task\nAdd /health",
+            "is_greeting": False,
+            "session_token": "sess_secret456",
+        },
+    ]
+    md_bytes, filename = _build_chat_share_markdown(messages, title="FastAPI Health", stamp="20260101_000000")
+    md_text = md_bytes.decode("utf-8")
+    assert filename == "piai_chat_20260101_000000.md"
+    assert "# FastAPI Health" in md_text
+    assert "## User" in md_text
+    assert "Write a FastAPI health check" in md_text
+    assert "## PIAI — Generated Prompt" in md_text
+    assert "## Role\nBackend Engineer" in md_text
+    assert "ghp_secret123" not in md_text
+    assert "sess_secret456" not in md_text
+
+
+
