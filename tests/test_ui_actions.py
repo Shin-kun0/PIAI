@@ -84,10 +84,10 @@ def test_result_actions_compare_downloads_and_regenerate(logged_in_session) -> N
         # Two user + two assistant messages -> indices 0, 1 (first assistant), 2, 3 (last assistant)
         assert len(at.session_state["messages"]) == 4
 
-        # Chat area has NO Generated Prompt panel or code block; only short replies pointing to the icon
+        # Chat area renders ONLY the actual response (no redirect text, no code block, no view_prompt buttons)
         assert len(at.code) == 0
-        assert not any("Improved v2" in m.value for m in at.markdown)
-        assert any("Generated prompt" in m.value for m in at.markdown)
+        assert any("Improved v2" in m.value for m in at.markdown)
+        assert not any("Your improved prompt is ready" in m.value for m in at.markdown)
         assert not any(b.key and b.key.startswith("view_prompt_") for b in at.button)
 
         # Open the Generated Prompt panel via the header icon button just left of the account icon

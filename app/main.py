@@ -17,6 +17,7 @@ import time
 import uuid
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 # Ensure repository root is importable when launched via `streamlit run app/main.py`.
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -26,8 +27,11 @@ if str(_PROJECT_ROOT) not in sys.path:
 from app.accounts_db import (
     AccountError,
     authenticate_user,
+    create_session_token,
     create_user,
+    delete_session_token,
     delete_user_chat,
+    get_user_by_session_token,
     get_user_chat,
     list_user_chats,
     load_user_settings,
@@ -185,8 +189,14 @@ def _init_session_state() -> None:
         st.session_state.voice_error = None
     if "sidebar_repo_url" not in st.session_state:
         st.session_state.sidebar_repo_url = ""
+    if "sidebar_github_token" not in st.session_state:
+        st.session_state.sidebar_github_token = ""
+    if "_pending_cookie_js" not in st.session_state:
+        st.session_state._pending_cookie_js = None
     if "auth_user" not in st.session_state:
         st.session_state.auth_user = None
+    if "auth_token" not in st.session_state:
+        st.session_state.auth_token = None
     if "active_page" not in st.session_state:
         st.session_state.active_page = "chat"
     if "prompt_settings" not in st.session_state:
@@ -201,6 +211,42 @@ def _init_session_state() -> None:
         except Exception:
             saved_theme = "system"
         st.session_state.ui_theme_mode = normalize_theme_mode(saved_theme)
+
+    # Clear any stale generating flag left behind by an interrupted rerun
+    if st.session_state.is_generating and st.session_state.pending_regenerate_idx is None:
+        st.session_state.is_generating = False
+
+    # Restore authenticated session across browser refreshes via browser cookie (or query_params fallback)
+    if st.session_state.auth_user is None:
+        cookie_token = ""
+        try:
+            raw_cookie = st.context.cookies.get("piai_session")
+            if isinstance(raw_cookie, str):
+                cookie_token = raw_cookie.strip()
+        except Exception:
+            cookie_token = ""
+        qp_token = cookie_token or str(st.query_params.get("session") or "").strip()
+        if qp_token:
+            try:
+                restored = get_user_by_session_token(qp_token)
+            except Exception:
+                restored = None
+            if restored is not None:
+                st.session_state.auth_user = {
+                    "id": int(restored["id"]),
+                    "username": str(restored["username"]),
+                }
+                st.session_state.auth_token = qp_token
+                try:
+                    st.session_state.prompt_settings = load_user_settings(int(restored["id"]))
+                except Exception:
+                    st.session_state.prompt_settings = {
+                        "personality": "",
+                        "extra_constraints": "",
+                        "reply_structure": "",
+                    }
+            else:
+                st.query_params.pop("session", None)
 
 
 def _reset_chat() -> None:
@@ -248,9 +294,10 @@ def _current_user_id() -> int | None:
 
 
 def _clear_user_session_data() -> None:
-    """Clear all per-user session state (chats, uploads, settings) on login/logout."""
+    """Clear all per-user session state (chats, uploads, settings, tokens) on login/logout."""
     _reset_chat()
     st.session_state.sidebar_repo_url = ""
+    st.session_state.sidebar_github_token = ""
     st.session_state.history_warning = None
     st.session_state.prefs_warning = None
     st.session_state.prompt_settings = {
@@ -263,11 +310,21 @@ def _clear_user_session_data() -> None:
 
 
 def _complete_login(user: dict[str, object]) -> None:
-    """Establish a clean authenticated session and load the user's SQLite settings."""
+    """Establish a clean authenticated session, persist a refresh token, and load SQLite settings."""
     _clear_user_session_data()
-    st.session_state.auth_user = {"id": int(user["id"]), "username": str(user["username"])}
+    user_id = int(user["id"])
+    st.session_state.auth_user = {"id": user_id, "username": str(user["username"])}
     try:
-        st.session_state.prompt_settings = load_user_settings(int(user["id"]))
+        token = create_session_token(user_id)
+        st.session_state.auth_token = token
+        st.query_params["session"] = token
+        st.session_state._pending_cookie_js = (
+            f"<script>document.cookie='piai_session={token}; path=/; max-age=2592000; SameSite=Lax';</script>"
+        )
+    except Exception:
+        st.session_state.auth_token = None
+    try:
+        st.session_state.prompt_settings = load_user_settings(user_id)
     except Exception:
         st.session_state.prompt_settings = {
             "personality": "",
@@ -278,9 +335,20 @@ def _complete_login(user: dict[str, object]) -> None:
 
 
 def _logout_user() -> None:
-    """Log out the current user and clear all session state (including uploads)."""
+    """Log out the current user, revoke session token, and clear all session state."""
+    token = str(st.session_state.get("auth_token") or st.query_params.get("session") or "").strip()
+    if token:
+        try:
+            delete_session_token(token)
+        except Exception:
+            pass
+    st.query_params.pop("session", None)
+    st.session_state._pending_cookie_js = (
+        "<script>document.cookie='piai_session=; path=/; max-age=0; SameSite=Lax';</script>"
+    )
     _clear_user_session_data()
     st.session_state.auth_user = None
+    st.session_state.auth_token = None
     st.session_state.active_page = "account"
 
 
@@ -330,6 +398,8 @@ def _reset_prompt_settings() -> None:
 def _open_page(page: str) -> None:
     """Switch between 'chat', 'settings', and 'account' views."""
     st.session_state.prompt_panel_open = False
+    st.session_state.is_generating = False
+    st.session_state.pending_regenerate_idx = None
     if page in ("chat", "settings", "account"):
         st.session_state.active_page = page
     else:
@@ -338,6 +408,8 @@ def _open_page(page: str) -> None:
 
 def _toggle_prompt_panel() -> None:
     """Toggle the Generated Prompt header panel."""
+    st.session_state.is_generating = False
+    st.session_state.pending_regenerate_idx = None
     st.session_state.prompt_panel_open = not bool(st.session_state.get("prompt_panel_open", False))
 
 
@@ -467,26 +539,41 @@ def _render_recent_chats() -> None:
         st.rerun()
 
 
+def _latest_assistant_has_warnings() -> bool:
+    """Return True if the latest non-greeting assistant message has any warnings."""
+    messages = st.session_state.get("messages") or []
+    for msg in reversed(messages):
+        if msg.get("role") == "assistant" and not msg.get("is_greeting"):
+            return bool(msg.get("warnings"))
+    return False
+
+
 def _render_theme_switcher() -> None:
     """Render the Generated Prompt icon, Account icon, and System/Dark/Light pill at the top-right."""
     user = st.session_state.get("auth_user")
     is_account = st.session_state.get("active_page") in ("account", "settings")
     is_prompt_open = bool(st.session_state.get("prompt_panel_open", False))
+    is_generating = bool(st.session_state.get("is_generating", False))
+    has_warnings = _latest_assistant_has_warnings()
     with st.container(key="pi_theme_switcher", horizontal=True, vertical_alignment="center"):
         if isinstance(user, dict):
-            st.button(
-                "",
-                key="nav_prompt_button",
-                type="primary" if is_prompt_open else "secondary",
-                help=_generated_prompt_tooltip(),
-                on_click=_toggle_prompt_panel,
-            )
+            prompt_wrap_key = "pi_nav_prompt_has_warnings" if has_warnings else "pi_nav_prompt_wrap"
+            with st.container(key=prompt_wrap_key):
+                st.button(
+                    "",
+                    key="nav_prompt_button",
+                    type="primary" if is_prompt_open else "secondary",
+                    help=_generated_prompt_tooltip(),
+                    disabled=is_generating,
+                    on_click=_toggle_prompt_panel,
+                )
             st.button(
                 "",
                 icon=":material/person:",
                 key="nav_account_button",
                 type="primary" if is_account else "secondary",
                 help=f"Account & Settings ({user.get('username', '')})",
+                disabled=is_generating,
                 on_click=_open_page,
                 args=("chat" if is_account else "account",),
             )
@@ -503,8 +590,8 @@ def _render_theme_switcher() -> None:
         )
 
 
-def _render_sidebar() -> str:
-    """Render sidebar controls and return repo_url."""
+def _render_sidebar() -> tuple[str, str]:
+    """Render sidebar controls and return (repo_url, github_token)."""
     with st.sidebar:
         st.button(
             "＋ New chat",
@@ -523,8 +610,15 @@ def _render_sidebar() -> str:
             key="sidebar_repo_url",
             help="Optional GitHub repo URL fetched by the RAG pipeline.",
         )
+        github_token = st.text_input(
+            "GitHub Token (optional, read-only)",
+            type="password",
+            placeholder="ghp_...",
+            key="sidebar_github_token",
+            help="Optional read-only GitHub token for private repos or higher rate limits. Kept in memory only (never saved to SQLite).",
+        )
 
-    return repo_url.strip()
+    return repo_url.strip(), github_token.strip()
 
 
 def _is_http_url(value: str) -> bool:
@@ -716,6 +810,9 @@ def _render_generated_prompt_panel(
             meta_parts.append(f"Response time: {elapsed:.2f}s")
         if meta_parts:
             st.caption(" · ".join(meta_parts))
+
+        _render_warnings_panel(warnings=list(message.get("warnings") or []))
+        _render_sources_panel(sources=list(message.get("sources") or []))
 
 
 @st.dialog("Generated Prompt", width="large", on_dismiss=_close_prompt_panel)
@@ -1046,25 +1143,34 @@ def _persist_active_chat(lang: str) -> None:
 
 _EN_GREETINGS = {
     "hi",
+    "hi there",
     "hello",
+    "hello there",
     "hey",
+    "hey there",
+    "yo",
+    "greetings",
     "good morning",
     "good afternoon",
     "good evening",
 }
 _TR_GREETINGS = {
     "merhaba",
+    "merhabalar",
     "selam",
     "selamlar",
     "günaydın",
     "gunaydin",
+    "tünaydın",
+    "tunaydin",
     "iyi akşamlar",
     "iyi aksamlar",
     "iyi günler",
     "iyi gunler",
     "naber",
+    "ne haber",
 }
-_GREETING_STRIP_RE = re.compile(r"[^\w\sçğıöşüÇĞİÖŞÜ]", re.UNICODE)
+_GREETING_STRIP_RE = re.compile(r"[^a-zA-ZçğıöşüÇĞİÖŞÜ\s]", re.UNICODE)
 
 
 def _detect_pure_greeting(
@@ -1098,6 +1204,7 @@ def _run_assistant_turn(
     repo_url: str,
     uploads: list[object],
     replace_idx: int | None = None,
+    github_token: str = "",
 ) -> None:
     """Detect language, run backend, record metadata, persist, and rerun."""
     greeting = _detect_pure_greeting(prompt, uploads=uploads, repo_url=repo_url)
@@ -1128,17 +1235,20 @@ def _run_assistant_turn(
         st.session_state.is_generating = True
         current_settings = st.session_state.get("prompt_settings") or {}
         try:
-            response = run_improver(
-                request=prompt,
-                lang=lang,
-                thinking=thinking,
-                web_search=web_search,
-                personality=str(current_settings.get("personality") or ""),
-                extra_constraints=str(current_settings.get("extra_constraints") or ""),
-                reply_structure=str(current_settings.get("reply_structure") or ""),
-                uploads=uploads or None,
-                repo_url=repo_url or None,
-            )
+            improver_kwargs: dict[str, object] = {
+                "request": prompt,
+                "lang": lang,
+                "thinking": thinking,
+                "web_search": web_search,
+                "personality": str(current_settings.get("personality") or ""),
+                "extra_constraints": str(current_settings.get("extra_constraints") or ""),
+                "reply_structure": str(current_settings.get("reply_structure") or ""),
+                "uploads": uploads or None,
+                "repo_url": repo_url or None,
+            }
+            if github_token:
+                improver_kwargs["github_token"] = github_token
+            response = run_improver(**improver_kwargs)
             sources = list(response.sources or [])
             warnings = list(response.warnings or [])
             assistant_text = "".join(response.stream).strip()
@@ -1210,6 +1320,8 @@ def _run_assistant_turn(
             st.session_state.messages[replace_idx] = err_entry
         else:
             st.session_state.messages.append(err_entry)
+    finally:
+        st.session_state.is_generating = False
 
 
 def _submit_prompt(
@@ -1219,6 +1331,7 @@ def _submit_prompt(
     repo_url: str,
     uploads: list[object],
     welcome_slot: st.delta_generator.DeltaGenerator,
+    github_token: str = "",
 ) -> None:
     """Submit a user prompt (typed or example card) through the shared backend path."""
     welcome_slot.empty()
@@ -1243,6 +1356,7 @@ def _submit_prompt(
         repo_url=repo_url,
         uploads=uploads,
         replace_idx=None,
+        github_token=github_token,
     )
 
 
@@ -1255,6 +1369,9 @@ def main() -> None:
         initial_sidebar_state="expanded",
     )
     _init_session_state()
+    pending_cookie_js = st.session_state.pop("_pending_cookie_js", None)
+    if pending_cookie_js:
+        components.html(pending_cookie_js, height=0)
     apply_theme(st.session_state.ui_theme_mode)
     mount_dot_grid(st.session_state.ui_theme_mode)
     _render_theme_switcher()
@@ -1266,7 +1383,7 @@ def main() -> None:
         _render_account_page()
         return
 
-    repo_url = _render_sidebar()
+    repo_url, github_token = _render_sidebar()
 
     if st.session_state.active_page in ("account", "settings"):
         _render_account_page()
@@ -1327,6 +1444,7 @@ def main() -> None:
                         repo_url=repo_url,
                         uploads=list(st.session_state.last_uploads),
                         replace_idx=idx,
+                        github_token=github_token,
                     )
                     return True
 
@@ -1341,17 +1459,8 @@ def main() -> None:
                 else:
                     if message.get("error"):
                         st.error(str(message["error"]))
-                    elif message.get("is_greeting"):
-                        st.markdown(str(message.get("content") or ""))
                     else:
-                        st.markdown(_short_assistant_reply(message))
-                    if not message.get("is_greeting"):
-                        _render_warnings_panel(
-                            warnings=list(message.get("warnings") or []),
-                        )
-                        _render_sources_panel(
-                            sources=list(message.get("sources") or []),
-                        )
+                        st.markdown(str(message.get("content") or ""))
         return False
 
     if _render_chat_history():
@@ -1423,6 +1532,7 @@ def main() -> None:
             repo_url=repo_url,
             uploads=[],
             welcome_slot=welcome_slot,
+            github_token=github_token,
         )
         return
 
@@ -1440,6 +1550,7 @@ def main() -> None:
         repo_url=repo_url,
         uploads=typed_files,
         welcome_slot=welcome_slot,
+        github_token=github_token,
     )
 
 

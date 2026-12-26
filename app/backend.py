@@ -348,6 +348,7 @@ def run_improver(
     reply_structure: str = "",
     uploads: Sequence[object] | None = None,
     repo_url: str | None = None,
+    github_token: str | None = None,
     model: str | None = None,
 ) -> ImproverResponse:
     """Run the real Prompt Improver RAG pipeline (`src.rag.pipeline.improve_prompt`).
@@ -408,6 +409,10 @@ def run_improver(
             extra_kwargs["reply_structure"] = clean_structure
         else:
             pref_lines.append(f"- Reply structure: {clean_structure}")
+
+    clean_gh_token = str(github_token or "").strip() or None
+    if clean_gh_token and "github_token" in sig_params:
+        extra_kwargs["github_token"] = clean_gh_token
 
     if pref_lines:
         effective_request = (

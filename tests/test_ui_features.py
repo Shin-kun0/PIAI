@@ -187,7 +187,10 @@ def test_ui_composer_toggles_sources_links_warnings_and_no_model_selector(logged
         assert calls[0]["web_search"] is True
         assert calls[0]["uploads"] == ["spec.pdf"]
 
-        # Source link and warning rendered under the reply
+        # Chat bubble is clean (no warnings or sources in chat); opening top-right details modal shows them
+        assert not any("Backend notice: web search mocked." in w.value for w in at.warning)
+        at.button(key="nav_prompt_button").click().run()
+        assert not at.exception
         assert any("[Prompt Guide](https://example.com/guide)" in m.value for m in at.markdown)
         assert any("D1: local.pdf" in m.value for m in at.markdown)
         assert any("Backend notice: web search mocked." in w.value for w in at.warning)

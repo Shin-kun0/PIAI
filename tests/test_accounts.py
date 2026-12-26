@@ -230,3 +230,58 @@ def test_full_account_lifecycle_restart_persistence_and_second_user_isolation(tm
             "reply_structure": "",
         }
         assert list_user_chats(at3.session_state["auth_user"]["id"], db_path=db_file) == []
+
+
+def test_session_persists_across_refresh_and_invalidates_on_logout(tmp_path: Path) -> None:
+    """Login issues a SQLite session token in query_params; fresh AppTest restores user; logout revokes it."""
+    from app.accounts_db import get_user_by_session_token
+
+    db_file = tmp_path / "accounts.db"
+    prefs_file = tmp_path / "prefs.json"
+
+    with (
+        patch("app.accounts_db.DEFAULT_DB_PATH", db_file),
+        patch("app.ui_prefs.DEFAULT_PREFS_FILE", prefs_file),
+        patch("app.chat_composer.render_chat_composer", return_value=ComposerResult(submitted=False)),
+        patch("app.sidebar_chats.render_sidebar_chats", return_value=None),
+    ):
+        # 1. Sign up -> session token stored in query_params and SQLite
+        at1 = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        at1.text_input(key="signup_username").set_value("refresher")
+        at1.text_input(key="signup_password").set_value("refresh-pass-123")
+        at1.button(key="signup_submit_button").click().run()
+        assert not at1.exception
+        assert at1.session_state["auth_user"]["username"] == "refresher"
+
+        token = at1.session_state["auth_token"]
+        assert token
+        assert at1.query_params["session"] == token
+        assert get_user_by_session_token(token, db_path=db_file)["username"] == "refresher"
+
+        # 2. Simulate browser refresh (brand-new AppTest with the same query_params["session"])
+        at2 = AppTest.from_file(_APP_PATH, default_timeout=10)
+        at2.query_params["session"] = token
+        at2.run()
+        assert not at2.exception
+        assert at2.session_state["auth_user"] is not None
+        assert at2.session_state["auth_user"]["username"] == "refresher"
+
+        # 3. Stale is_generating flag resets automatically on rerun
+        at2.session_state["is_generating"] = True
+        at2.run()
+        assert not at2.exception
+        assert at2.session_state["is_generating"] is False
+
+        # 4. Log out -> token deleted from SQLite and query_params cleared
+        at2.button(key="nav_account_button").click().run()
+        at2.button(key="logout_button").click().run()
+        assert not at2.exception
+        assert at2.session_state["auth_user"] is None
+        assert get_user_by_session_token(token, db_path=db_file) is None
+
+        # 5. Refresh with the revoked token stays logged out
+        at3 = AppTest.from_file(_APP_PATH, default_timeout=10)
+        at3.query_params["session"] = token
+        at3.run()
+        assert not at3.exception
+        assert at3.session_state["auth_user"] is None

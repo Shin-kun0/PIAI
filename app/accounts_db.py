@@ -105,6 +105,12 @@ def init_db(db_path: Path | None = None) -> None:
 
             CREATE INDEX IF NOT EXISTS idx_messages_chat_user_pos
                 ON messages(chat_id, user_id, position ASC);
+
+            CREATE TABLE IF NOT EXISTS user_sessions (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL
+            );
             """
         )
 
@@ -552,3 +558,59 @@ def toggle_pin_user_chat(
             (next_val, chat_id, int(user_id)),
         )
         return bool(next_val)
+
+
+def create_session_token(
+    user_id: int,
+    *,
+    db_path: Path | None = None,
+) -> str:
+    """Create and persist a random session token for the given user."""
+    init_db(db_path)
+    token = secrets.token_urlsafe(32)
+    now = _utc_now_iso()
+    with _connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO user_sessions (token, user_id, created_at) VALUES (?, ?, ?)",
+            (token, int(user_id), now),
+        )
+    return token
+
+
+def get_user_by_session_token(
+    token: str,
+    *,
+    db_path: Path | None = None,
+) -> dict[str, Any] | None:
+    """Look up an authenticated user by session token, or return None if invalid."""
+    clean = str(token or "").strip()
+    if not clean:
+        return None
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            """
+            SELECT u.id, u.username
+            FROM user_sessions s
+            JOIN users u ON u.id = s.user_id
+            WHERE s.token = ?
+            """,
+            (clean,),
+        ).fetchone()
+    if row is None:
+        return None
+    return {"id": int(row["id"]), "username": str(row["username"])}
+
+
+def delete_session_token(
+    token: str,
+    *,
+    db_path: Path | None = None,
+) -> None:
+    """Revoke a session token from SQLite."""
+    clean = str(token or "").strip()
+    if not clean:
+        return
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        conn.execute("DELETE FROM user_sessions WHERE token = ?", (clean,))

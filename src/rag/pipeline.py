@@ -142,6 +142,7 @@ def improve_prompt(
     thinking: bool = False,
     web_search: bool = False,
     github_repo: str | None = None,
+    github_token: str | None = None,
     prompt_config: str = "b",
     k: int = 5,
     retrieve_fn: Callable[..., list[Chunk]] | None = None,
@@ -193,7 +194,10 @@ def improve_prompt(
     parsed_repo = parse_repo_url(github_repo or repo_url)
     if parsed_repo is not None:
         owner, repo = parsed_repo
-        repo_context = _fetch_repo(owner, repo)
+        if fetch_repo_fn is not None:
+            repo_context = _fetch_repo(owner, repo)
+        else:
+            repo_context = default_fetch_repo_context(owner, repo, token=(github_token or "").strip() or None)
 
     evidence_pack = build_evidence_pack(chunks, records, repo_context)
 

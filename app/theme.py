@@ -301,6 +301,7 @@ def apply_theme(mode: str = "system") -> str:
         .st-key-nav_prompt_button button,
         .st-key-nav_settings_button button,
         .st-key-nav_account_button button {{
+            position: relative !important;
             width: 38px !important;
             height: 38px !important;
             min-width: 38px !important;
@@ -314,6 +315,22 @@ def apply_theme(mode: str = "system") -> str:
             align-items: center !important;
             justify-content: center !important;
             transition: background-color var(--transition), color var(--transition), border-color var(--transition);
+        }}
+        .st-key-pi_nav_prompt_has_warnings,
+        .st-key-pi_nav_prompt_wrap {{
+            width: fit-content !important;
+        }}
+        .st-key-pi_nav_prompt_has_warnings button::after {{
+            content: "";
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background-color: var(--warning);
+            border: 1.5px solid var(--surface);
+            pointer-events: none;
         }}
         .st-key-nav_prompt_button button > * {{
             display: none !important;
