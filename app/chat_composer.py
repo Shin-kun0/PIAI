@@ -91,6 +91,11 @@ _COMPOSER_HTML = f"""\
   />
 
   <div class="pi-composer-box" id="composer-box">
+    <div class="pi-mic-error" id="mic-error" role="alert" hidden>
+      <span id="mic-error-text"></span>
+      <button type="button" id="mic-error-close" class="pi-mic-error-close" aria-label="Dismiss microphone error">×</button>
+    </div>
+
     <div class="pi-files-row" id="files-row" hidden></div>
 
     <textarea
@@ -293,6 +298,35 @@ _COMPOSER_CSS = """\
   opacity: 0.72;
   margin-right: 0.1rem;
 }
+.pi-mic-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid rgba(229, 102, 106, 0.45);
+  background: rgba(229, 102, 106, 0.14);
+  color: #f48b8e;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+.pi-mic-error[hidden] {
+  display: none;
+}
+.pi-mic-error-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 0.2rem;
+  opacity: 0.8;
+}
+.pi-mic-error-close:hover {
+  opacity: 1;
+}
 .pi-active-pill {
   display: inline-flex;
   align-items: center;
@@ -439,6 +473,9 @@ export default function (component) {{
   const filesRow = parentElement.querySelector("#files-row");
   const micBtn = parentElement.querySelector("#mic-btn");
   const micStatus = parentElement.querySelector("#mic-status");
+  const micErrorBox = parentElement.querySelector("#mic-error");
+  const micErrorText = parentElement.querySelector("#mic-error-text");
+  const micErrorClose = parentElement.querySelector("#mic-error-close");
   const sendBtn = parentElement.querySelector("#send-btn");
 
   if (!root || !textarea || !plusBtn || !plusMenu || !sendBtn) return;
@@ -641,6 +678,54 @@ export default function (component) {{
       ? window.SpeechRecognition || window.webkitSpeechRecognition
       : null;
 
+  const detectBrowser = () => {{
+    const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "unknown";
+    if (navigator && navigator.brave) return `Brave (${{ua}})`;
+    if (/Edg\//.test(ua)) return `Edge (${{ua}})`;
+    if (/OPR\//.test(ua)) return `Opera (${{ua}})`;
+    if (/Chrome\//.test(ua)) return `Chrome (${{ua}})`;
+    if (/Safari\//.test(ua)) return `Safari (${{ua}})`;
+    if (/Firefox\//.test(ua)) return `Firefox (${{ua}})`;
+    return ua;
+  }};
+
+  const showMicError = (code, userMessage, rawError = null) => {{
+    const inIframe = (() => {{
+      try {{
+        return window.self !== window.top;
+      }} catch (_e) {{
+        return true;
+      }}
+    }})();
+    const diag = {{
+      method: "Web Speech API (SpeechRecognition)",
+      error: code,
+      message: userMessage,
+      browser: detectBrowser(),
+      isSecureContext: Boolean(window.isSecureContext),
+      origin: window.location ? window.location.origin : "unknown",
+      inIframe,
+      lang,
+      rawError: rawError ? String(rawError) : undefined,
+    }};
+    console.error("[PIAI Mic]", diag);
+    if (micErrorBox && micErrorText) {{
+      micErrorText.textContent = userMessage;
+      micErrorBox.hidden = false;
+    }}
+  }};
+
+  const clearMicError = () => {{
+    if (micErrorBox && micErrorText) {{
+      micErrorText.textContent = "";
+      micErrorBox.hidden = true;
+    }}
+  }};
+
+  if (micErrorClose) {{
+    micErrorClose.onclick = () => clearMicError();
+  }}
+
   if (!SpeechRecognition) {{
     micBtn.classList.add("is-hidden");
     micStatus.textContent = "";
@@ -655,51 +740,123 @@ export default function (component) {{
       micStatus.textContent = statusText;
     }};
 
-    micBtn.onclick = () => {{
+    const describeSpeechError = (code) => {{
+      const inIframe = (() => {{
+        try {{ return window.self !== window.top; }} catch (_e) {{ return true; }}
+      }})();
+      switch (code) {{
+        case "not-allowed":
+        case "service-not-allowed":
+          if (!window.isSecureContext) {{
+            return `Mic blocked: open the app on http://localhost or HTTPS (current: ${{window.location.origin}}).`;
+          }}
+          if (inIframe) {{
+            return "Mic blocked inside iframe (missing allow=microphone permission). Open directly on localhost.";
+          }}
+          return "Microphone permission denied or speech service blocked in browser settings.";
+        case "audio-capture":
+          return "No working microphone found. Check your system audio input device.";
+        case "network":
+          return "Web Speech API network error: browser speech service is unreachable or blocked (common in Brave/offline).";
+        case "no-speech":
+          return "No speech detected. Click the mic and speak clearly.";
+        case "language-not-supported":
+          return `Browser does not support speech recognition for ${{lang}}.`;
+        case "aborted":
+          return "Voice input was stopped.";
+        default:
+          return `Voice input error: ${{code}}.`;
+      }}
+    }};
+
+    micBtn.onclick = async () => {{
       if (state.listening && state.recognition) {{
+        state.manualStop = true;
         try {{
           state.recognition.stop();
         }} catch (_err) {{}}
         return;
       }}
 
+      clearMicError();
+
+      if (!window.isSecureContext) {{
+        showMicError(
+          "insecure-context",
+          `Mic requires http://localhost or HTTPS (current: ${{window.location.origin}}).`
+        );
+        return;
+      }}
+
+      // Pre-flight microphone permission check so permission/device errors surface clearly
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {{
+        try {{
+          const stream = await navigator.mediaDevices.getUserMedia({{ audio: true }});
+          stream.getTracks().forEach((track) => track.stop());
+        }} catch (permErr) {{
+          const errName = (permErr && permErr.name) || "PermissionError";
+          if (errName === "NotAllowedError" || errName === "SecurityError") {{
+            showMicError(errName, describeSpeechError("not-allowed"), permErr);
+          }} else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {{
+            showMicError(errName, describeSpeechError("audio-capture"), permErr);
+          }} else {{
+            showMicError(errName, `Microphone unavailable (${{errName}}): ${{permErr && permErr.message ? permErr.message : ""}}`, permErr);
+          }}
+          return;
+        }}
+      }}
+
       const recognition = new SpeechRecognition();
       recognition.lang = lang;
-      recognition.interimResults = false;
-      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.continuous = true;
       recognition.maxAlternatives = 1;
       state.recognition = recognition;
+      state.manualStop = false;
+      state.hadError = false;
 
-      let captured = "";
+      const baseText = textarea.value.trim();
+      let finalTranscript = "";
 
       recognition.onstart = () => {{
         updateMicUI(true, lang === "tr-TR" ? "Dinleniyor…" : "Listening…");
       }};
 
       recognition.onresult = (event) => {{
-        const parts = [];
+        let interim = "";
         for (let i = event.resultIndex; i < event.results.length; i += 1) {{
           const res = event.results[i];
-          if (res && res[0] && res[0].transcript) {{
-            parts.push(res[0].transcript.trim());
+          const text = res && res[0] && res[0].transcript ? res[0].transcript.trim() : "";
+          if (!text) continue;
+          if (res.isFinal) {{
+            finalTranscript = finalTranscript ? `${{finalTranscript}} ${{text}}` : text;
+          }} else {{
+            interim = interim ? `${{interim}} ${{text}}` : text;
           }}
         }}
-        captured = parts.join(" ").trim();
+        const combined = [baseText, finalTranscript, interim].filter(Boolean).join(" ").trim();
+        textarea.value = combined;
+        autoResize();
+        syncSendState();
       }};
 
       recognition.onerror = (event) => {{
-        const code = event && event.error ? String(event.error) : "error";
-        updateMicUI(false, code === "no-speech" ? "" : `Mic: ${{code}}`);
+        const code = event && event.error ? String(event.error) : "unknown";
+        state.hadError = true;
+        if (code !== "aborted" || !state.manualStop) {{
+          showMicError(code, describeSpeechError(code), event && event.message);
+        }}
+        updateMicUI(false, "");
         state.recognition = null;
       }};
 
       recognition.onend = () => {{
         state.recognition = null;
+        // Preserve any error banner shown by onerror; only clear the "Listening..." indicator.
         updateMicUI(false, "");
-        if (captured) {{
-          // Put transcript in the input box; do NOT auto-send.
-          const current = textarea.value.trim();
-          textarea.value = current ? `${{current}} ${{captured}}` : captured;
+        if (!state.hadError && finalTranscript) {{
+          const combined = [baseText, finalTranscript].filter(Boolean).join(" ").trim();
+          textarea.value = combined;
           autoResize();
           syncSendState();
           textarea.focus();
@@ -708,9 +865,10 @@ export default function (component) {{
 
       try {{
         recognition.start();
-      }} catch (_err) {{
+      }} catch (startErr) {{
         state.recognition = null;
         updateMicUI(false, "");
+        showMicError("start-failed", `Could not start voice input: ${{startErr && startErr.message ? startErr.message : startErr}}`, startErr);
       }}
     }};
   }}

@@ -215,7 +215,13 @@ def test_composer_hugeicons_and_mic_layout_contracts() -> None:
     send_pos = _COMPOSER_HTML.index('id="send-btn"')
     assert mic_pos < send_pos
 
-    # Mic hides when unsupported and never auto-sends or speaks replies
+    # Mic hides when unsupported, uses continuous+interim, checks secure context & permissions, logs errors, shows UI error
     assert "SpeechRecognition" in _COMPOSER_JS
     assert "is-hidden" in _COMPOSER_JS
     assert "speechSynthesis" not in _COMPOSER_JS
+    assert "recognition.continuous = true" in _COMPOSER_JS
+    assert "recognition.interimResults = true" in _COMPOSER_JS
+    assert "window.isSecureContext" in _COMPOSER_JS
+    assert "getUserMedia" in _COMPOSER_JS
+    assert "console.error" in _COMPOSER_JS
+    assert 'id="mic-error"' in _COMPOSER_HTML
