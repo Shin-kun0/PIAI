@@ -261,10 +261,12 @@ def apply_theme(mode: str = "system") -> str:
             width: fit-content !important;
             max-width: calc(100vw - 72px);
         }}
-        .st-key-nav_settings_button {{
+        .st-key-nav_settings_button,
+        .st-key-nav_account_button {{
             width: fit-content !important;
         }}
-        .st-key-nav_settings_button button {{
+        .st-key-nav_settings_button button,
+        .st-key-nav_account_button button {{
             width: 38px !important;
             height: 38px !important;
             min-width: 38px !important;
@@ -279,12 +281,14 @@ def apply_theme(mode: str = "system") -> str:
             justify-content: center !important;
             transition: background-color var(--transition), color var(--transition), border-color var(--transition);
         }}
-        .st-key-nav_settings_button button:hover {{
+        .st-key-nav_settings_button button:hover,
+        .st-key-nav_account_button button:hover {{
             background-color: var(--surface-hover) !important;
             border-color: var(--border-strong) !important;
             color: var(--text) !important;
         }}
-        .st-key-nav_settings_button button[kind="primary"] {{
+        .st-key-nav_settings_button button[kind="primary"],
+        .st-key-nav_account_button button[kind="primary"] {{
             background-color: var(--accent) !important;
             border-color: var(--accent) !important;
             color: var(--on-accent) !important;
