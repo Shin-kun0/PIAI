@@ -172,10 +172,16 @@ def apply_theme(mode: str = "system") -> str:
 
         /* Component CSS */
         /* App canvas, top header & readable reading width (~760px) */
+        html {{
+            background-color: var(--bg) !important;
+            color: var(--text);
+        }}
+        body,
+        #root,
         .stApp,
         [data-testid="stAppViewContainer"],
         [data-testid="stMain"] {{
-            background-color: var(--bg);
+            background-color: transparent !important;
             color: var(--text);
             font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         }}
@@ -195,18 +201,68 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stToolbar"] button,
         [data-testid="stMainMenuButton"],
         [data-testid="stToolbarActionButton"],
+        /* Sidebar open header: show "PIAI" on the left and permanent logo toggle on the right */
+        [data-testid="stSidebarHeader"] {{
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            padding: 0.75rem 0.9rem 0.45rem !important;
+        }}
+        [data-testid="stSidebarHeader"]::before {{
+            content: "PIAI";
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 1.28rem;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            color: var(--text);
+            margin-right: auto;
+        }}
+        [data-testid="stSidebarCollapseButton"],
+        [data-testid="stExpandSidebarButton"],
+        [data-testid="collapsedControl"] {{
+            opacity: 1 !important;
+            visibility: visible !important;
+            display: inline-flex !important;
+            align-items: center !important;
+        }}
         [data-testid="stExpandSidebarButton"] button,
         [data-testid="stSidebarCollapseButton"] button,
         [data-testid="collapsedControl"] button {{
-            color: var(--text) !important;
+            position: relative;
+            width: 36px !important;
+            height: 36px !important;
+            min-width: 36px !important;
+            min-height: 36px !important;
+            padding: 0 !important;
+            border-radius: 10px !important;
+            color: var(--accent) !important;
             background-color: transparent !important;
+            opacity: 1 !important;
+            visibility: visible !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
         }}
-        [data-testid="stMainMenuButton"]:hover,
-        [data-testid="stToolbarActionButton"]:hover,
+        [data-testid="stExpandSidebarButton"] button > *,
+        [data-testid="stSidebarCollapseButton"] button > *,
+        [data-testid="collapsedControl"] button > * {{
+            display: none !important;
+        }}
+        [data-testid="stExpandSidebarButton"] button::before,
+        [data-testid="stSidebarCollapseButton"] button::before,
+        [data-testid="collapsedControl"] button::before {{
+            content: "";
+            display: block;
+            width: 22px;
+            height: 22px;
+            background-color: var(--accent);
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.7'%3E%3Cpath d='M21 13.5V10c0-.93 0-1.395-.102-1.776a3 3 0 0 0-2.122-2.122C18.396 6 17.93 6 17 6m-3.5 15H9c-2.828 0-4.243 0-5.121-.879C3 19.243 3 17.828 3 15v-5c0-.93 0-1.395.102-1.776a3 3 0 0 1 2.122-2.122C5.605 6 6.07 6 7 6'/%3E%3Cpath d='M14.224 9.89L12 9l-2.224.89a1.54 1.54 0 0 1-2.068-1.057L7 6l.772-2.316A1 1 0 0 1 8.721 3h6.558a1 1 0 0 1 .949.684L17 6l-.708 2.833a1.54 1.54 0 0 1-2.068 1.057M12 9l4-5.5M12 9L8 3.5M12 9v5m7.5 3.938V19.5m0 0v1.563m0-1.563h-1.25m1.25 0h1.25m1.25 0l-1.084-.361a1.67 1.67 0 0 1-1.055-1.055L19.5 17l-.361 1.084a1.67 1.67 0 0 1-1.055 1.055L17 19.5l1.084.361c.498.166.889.557 1.055 1.055L19.5 22l.361-1.084a1.67 1.67 0 0 1 1.055-1.055z'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.7'%3E%3Cpath d='M21 13.5V10c0-.93 0-1.395-.102-1.776a3 3 0 0 0-2.122-2.122C18.396 6 17.93 6 17 6m-3.5 15H9c-2.828 0-4.243 0-5.121-.879C3 19.243 3 17.828 3 15v-5c0-.93 0-1.395.102-1.776a3 3 0 0 1 2.122-2.122C5.605 6 6.07 6 7 6'/%3E%3Cpath d='M14.224 9.89L12 9l-2.224.89a1.54 1.54 0 0 1-2.068-1.057L7 6l.772-2.316A1 1 0 0 1 8.721 3h6.558a1 1 0 0 1 .949.684L17 6l-.708 2.833a1.54 1.54 0 0 1-2.068 1.057M12 9l4-5.5M12 9L8 3.5M12 9v5m7.5 3.938V19.5m0 0v1.563m0-1.563h-1.25m1.25 0h1.25m1.25 0l-1.084-.361a1.67 1.67 0 0 1-1.055-1.055L19.5 17l-.361 1.084a1.67 1.67 0 0 1-1.055 1.055L17 19.5l1.084.361c.498.166.889.557 1.055 1.055L19.5 22l.361-1.084a1.67 1.67 0 0 1 1.055-1.055z'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain;
+        }}
         [data-testid="stExpandSidebarButton"] button:hover,
-        [data-testid="stSidebarCollapseButton"] button:hover {{
+        [data-testid="stSidebarCollapseButton"] button:hover,
+        [data-testid="collapsedControl"] button:hover {{
             background-color: var(--surface-hover) !important;
-            color: var(--text) !important;
         }}
         [data-testid="stMainMenuPopover"],
         [data-testid="stMainMenuList"] {{
@@ -228,7 +284,7 @@ def apply_theme(mode: str = "system") -> str:
             border-color: var(--border) !important;
         }}
 
-        /* Top-right icon-only three-way theme switcher pill */
+        /* Top-right controls: Prompt icon + Account icon + three-way theme switcher pill */
         .st-key-pi_theme_switcher {{
             position: fixed;
             top: 10px;
@@ -236,6 +292,85 @@ def apply_theme(mode: str = "system") -> str:
             z-index: 1000010;
             width: fit-content !important;
             max-width: calc(100vw - 72px);
+            flex-wrap: nowrap !important;
+            gap: 8px !important;
+        }}
+        .st-key-nav_prompt_button,
+        .st-key-nav_settings_button,
+        .st-key-nav_account_button {{
+            width: fit-content !important;
+        }}
+        .st-key-nav_prompt_button button,
+        .st-key-nav_settings_button button,
+        .st-key-nav_account_button button {{
+            position: relative !important;
+            width: 38px !important;
+            height: 38px !important;
+            min-width: 38px !important;
+            min-height: 38px !important;
+            padding: 0 !important;
+            border-radius: 999px !important;
+            background-color: var(--surface) !important;
+            border: 1px solid var(--border) !important;
+            color: var(--muted) !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            transition: background-color var(--transition), color var(--transition), border-color var(--transition);
+        }}
+        .st-key-pi_nav_prompt_has_warnings,
+        .st-key-pi_nav_prompt_wrap {{
+            width: fit-content !important;
+        }}
+        .st-key-pi_nav_prompt_has_warnings button::after {{
+            content: "";
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background-color: var(--warning);
+            border: 1.5px solid var(--surface);
+            pointer-events: none;
+        }}
+        .st-key-nav_prompt_button button > * {{
+            display: none !important;
+        }}
+        .st-key-nav_prompt_button button::before {{
+            content: "";
+            display: block;
+            width: 20px;
+            height: 20px;
+            background-color: currentColor;
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M12 16h.01'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M12 16h.01'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain;
+        }}
+        .st-key-nav_prompt_button button:hover,
+        .st-key-nav_settings_button button:hover,
+        .st-key-nav_account_button button:hover {{
+            background-color: var(--surface-hover) !important;
+            border-color: var(--border-strong) !important;
+            color: var(--text) !important;
+        }}
+        .st-key-nav_prompt_button button[kind="primary"],
+        .st-key-nav_settings_button button[kind="primary"],
+        .st-key-nav_account_button button[kind="primary"] {{
+            background-color: var(--accent) !important;
+            border-color: var(--accent) !important;
+            color: var(--on-accent) !important;
+        }}
+        .st-key-pi_disclaimer_box {{
+            max-width: 760px;
+            margin: 0 auto;
+        }}
+        .pi-disclaimer {{
+            text-align: center;
+            font-size: 0.76rem;
+            color: var(--muted);
+            margin-top: 0.25rem;
+            margin-bottom: 0.1rem;
+            line-height: 1.35;
         }}
         .st-key-ui_theme_mode,
         .st-key-ui_theme_mode [data-testid="stButtonGroup"] {{
@@ -347,6 +482,9 @@ def apply_theme(mode: str = "system") -> str:
             border-color: var(--border);
         }}
         .pi-sidebar-brand {{
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
             font-family: Georgia, "Times New Roman", serif;
             font-size: 1.32rem;
             font-weight: 600;
@@ -355,6 +493,8 @@ def apply_theme(mode: str = "system") -> str:
             margin-bottom: 0.15rem;
         }}
         .pi-sidebar-brand span {{
+            display: inline-flex;
+            align-items: center;
             color: var(--accent);
             fill: currentColor;
         }}
@@ -858,10 +998,19 @@ def apply_theme(mode: str = "system") -> str:
             box-shadow: var(--popover-shadow) !important;
         }}
 
-        /* Bottom chat input: single outer border + focus ring, no inner textarea outline */
+        /* Bottom chat input & unified composer: allow floating + menu to overflow cleanly */
         [data-testid="stBottom"],
-        [data-testid="stBottom"] > div {{
+        [data-testid="stBottom"] > div,
+        [data-testid="stBottomBlockContainer"],
+        .st-key-chat_composer,
+        .st-key-chat_composer > div {{
             background-color: var(--bg) !important;
+            overflow: visible !important;
+        }}
+        .st-key-chat_composer {{
+            max-width: 760px;
+            margin: 0 auto;
+            width: 100%;
         }}
         [data-testid="stChatInput"] {{
             max-width: 760px;
@@ -1001,6 +1150,79 @@ def apply_theme(mode: str = "system") -> str:
             color: var(--text) !important;
         }}
 
+        /* Hide Streamlit's "Press Enter to submit form" / "Press Ctrl+Enter to apply" input hint pills */
+        [data-testid="InputInstructions"] {{
+            display: none !important;
+        }}
+
+        /* Login / Sign up template card */
+        .st-key-pi_auth_card {{
+            max-width: 440px;
+            margin: 3.2rem auto 1.5rem;
+            padding: 2.2rem 2rem 2rem !important;
+            border-radius: 16px !important;
+            background-color: var(--surface) !important;
+            border: 1px solid var(--border) !important;
+            box-shadow: var(--popover-shadow);
+        }}
+        .pi-auth-title {{
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            font-size: 1.65rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text);
+            margin-bottom: 0.25rem;
+        }}
+        .pi-auth-sub {{
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 0.96rem;
+            color: var(--muted);
+            margin-bottom: 1.35rem;
+        }}
+        .pi-auth-oauth-spacer {{
+            height: 64px;
+            width: 100%;
+        }}
+
+        /* 3-dots chat loading indicator */
+        @keyframes piDotBounce {{
+            0%, 80%, 100% {{
+                transform: translateY(0);
+                opacity: 0.35;
+            }}
+            40% {{
+                transform: translateY(-5px);
+                opacity: 1;
+            }}
+        }}
+        .pi-dots-loader {{
+            display: inline-flex;
+            align-items: center;
+            gap: 0.42rem;
+            padding: 0.65rem 0.25rem;
+        }}
+        .pi-dots-loader span {{
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background-color: var(--accent);
+            display: inline-block;
+            animation: piDotBounce 1.2s ease-in-out infinite;
+        }}
+        .pi-dots-loader span:nth-child(2) {{
+            animation-delay: 0.16s;
+        }}
+        .pi-dots-loader span:nth-child(3) {{
+            animation-delay: 0.32s;
+        }}
+        @media (prefers-reduced-motion: reduce) {{
+            .pi-dots-loader span {{
+                animation: none !important;
+                transform: none !important;
+                opacity: 0.85 !important;
+            }}
+        }}
+
         /* Welcome entrance animation */
         @keyframes piFadeRise {{
             from {{
@@ -1019,7 +1241,10 @@ def apply_theme(mode: str = "system") -> str:
             animation: piFadeRise 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
         }}
         .pi-welcome-mark {{
-            font-size: 2rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.25rem;
             color: var(--accent);
             fill: currentColor;
             margin-bottom: 0.45rem;
@@ -1217,6 +1442,29 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stCodeCopyButton"]:hover {{
             color: var(--accent) !important;
             background-color: var(--surface-hover) !important;
+        }}
+
+        /* Generated Prompt modal dialog, wrapped code lines, and non-truncating action buttons */
+        [data-testid="stDialog"] [role="dialog"] {{
+            background-color: var(--surface) !important;
+            color: var(--text) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: var(--radius-card) !important;
+            box-shadow: var(--popover-shadow) !important;
+        }}
+        .st-key-pi_generated_prompt_panel [data-testid="stCode"] pre,
+        .st-key-pi_generated_prompt_panel [data-testid="stCode"] code {{
+            white-space: pre-wrap !important;
+            overflow-wrap: anywhere !important;
+            word-break: break-word !important;
+        }}
+        .st-key-pi_prompt_actions {{
+            flex-wrap: wrap !important;
+        }}
+        .st-key-pi_prompt_actions button {{
+            white-space: nowrap !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
         }}
 
         /* Sources expander */

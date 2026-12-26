@@ -9,6 +9,7 @@ from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 
 from app.backend import ImproverResponse
+from app.chat_composer import ComposerResult
 from app.history_store import load_chats, save_chat
 from app.lang_detect import detect_language
 from app.main import _extract_chat_submission, _extract_file_names
@@ -90,33 +91,55 @@ def test_history_store_saves_only_attachment_names(tmp_path: Path) -> None:
 
 def test_apptest_auto_detects_language_and_has_no_sidebar_language_or_uploader(
     tmp_path: Path,
+    logged_in_session,
 ) -> None:
     """App has no Language selectbox or sidebar uploader, and passes detected lang to backend."""
-    chats_file = tmp_path / "chats.json"
     prefs_file = tmp_path / "prefs.json"
     calls: list[dict[str, object]] = []
 
     def fake_run_improver(
         request: str,
         lang: str = "en",
-        model: str = "base",
+        *,
+        thinking: bool = False,
+        web_search: bool = False,
+        personality: str = "",
+        extra_constraints: str = "",
+        reply_structure: str = "",
         uploads: object = None,
         repo_url: str | None = None,
+        model: str = "tuned",
     ) -> ImproverResponse:
-        calls.append({"request": request, "lang": lang, "model": model, "uploads": uploads})
+        calls.append(
+            {
+                "request": request,
+                "lang": lang,
+                "thinking": thinking,
+                "web_search": web_search,
+                "uploads": uploads,
+            }
+        )
         return ImproverResponse(
             stream=iter([f"Improved ({lang}): {request}"]),
             sources=[],
-            model_id=model,
+            warnings=[],
+            model_id="piai-tuned",
             lang=lang,
         )
 
+    composer_queue: list[ComposerResult] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        if composer_queue:
+            return composer_queue.pop(0)
+        return ComposerResult(submitted=False)
+
     with (
-        patch("app.history_store.DEFAULT_CHATS_FILE", chats_file),
         patch("app.ui_prefs.DEFAULT_PREFS_FILE", prefs_file),
         patch("app.backend.run_improver", side_effect=fake_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
     ):
-        at = AppTest.from_file(_APP_PATH, default_timeout=10).run()
+        at = logged_in_session.open_app()
         assert not at.exception
 
         # No Language selectbox, no sidebar file uploader, no language pill, no keyboard hint
@@ -128,17 +151,19 @@ def test_apptest_auto_detects_language_and_has_no_sidebar_language_or_uploader(
         assert any("pi-pill-dot--model" in m.value for m in at.markdown)
 
         # Typed Turkish prompt -> detected 'tr'
-        at.chat_input(key="chat_prompt_input").set_value(
-            "Bana Python için bir çalışma planı yaz"
-        ).run()
+        composer_queue.append(
+            ComposerResult(text="Bana Python için bir çalışma planı yaz", submitted=True)
+        )
+        at.run()
         assert not at.exception
         assert len(calls) == 1
         assert calls[0]["lang"] == "tr"
 
         # Typed English prompt -> detected 'en'
-        at.chat_input(key="chat_prompt_input").set_value(
-            "Create a concise checklist for API security review"
-        ).run()
+        composer_queue.append(
+            ComposerResult(text="Create a concise checklist for API security review", submitted=True)
+        )
+        at.run()
         assert not at.exception
         assert len(calls) == 2
         assert calls[1]["lang"] == "en"

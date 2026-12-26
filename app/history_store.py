@@ -75,6 +75,30 @@ def _sanitize_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
             attachments = _sanitize_attachments(msg.get("attachments"))
             if attachments:
                 entry["attachments"] = attachments
+        elif role == "assistant":
+            raw_sources = msg.get("sources")
+            if isinstance(raw_sources, list):
+                clean_sources: list[dict[str, str]] = []
+                for src in raw_sources:
+                    if not isinstance(src, dict):
+                        continue
+                    title = str(src.get("title") or src.get("id") or "").strip()
+                    url = str(src.get("url") or "").strip()
+                    summary = str(src.get("summary") or "").strip()
+                    if title or url or summary:
+                        src_entry: dict[str, str] = {"title": title or url, "url": url}
+                        if summary:
+                            src_entry["summary"] = summary[:400]
+                        clean_sources.append(src_entry)
+                if clean_sources:
+                    entry["sources"] = clean_sources
+            raw_warnings = msg.get("warnings")
+            if isinstance(raw_warnings, list):
+                clean_warnings = [
+                    str(w).strip()[:400] for w in raw_warnings if str(w or "").strip()
+                ]
+                if clean_warnings:
+                    entry["warnings"] = clean_warnings
         cleaned.append(entry)
     return cleaned
 
@@ -173,13 +197,17 @@ def load_chats(path: Path | None = None) -> list[dict[str, Any]]:
                 "title": make_title(str(item.get("title") or first_user)),
                 "created_at": created_at,
                 "updated_at": updated_at,
+                "pinned": bool(item.get("pinned", False)),
                 "model": str(item.get("model") or "base"),
                 "language": str(item.get("language") or "en"),
                 "messages": msgs,
             }
         )
 
-    normalized.sort(key=lambda c: c.get("updated_at", ""), reverse=True)
+    normalized.sort(
+        key=lambda c: (1 if c.get("pinned") else 0, c.get("updated_at", "")),
+        reverse=True,
+    )
     return normalized[:MAX_CHATS]
 
 
@@ -203,13 +231,21 @@ def save_chat(chat: dict[str, Any], path: Path | None = None) -> dict[str, Any] 
 
     first_user = next((m["content"] for m in msgs if m["role"] == "user"), msgs[0]["content"])
     raw_title = str(chat.get("title") or "").strip()
-    title = make_title(raw_title or first_user)
+    if raw_title:
+        title = make_title(raw_title)
+    elif prior is not None and str(prior.get("title") or "").strip():
+        title = str(prior["title"])
+    else:
+        title = make_title(first_user)
+
+    pinned = bool(chat["pinned"]) if "pinned" in chat else bool(prior.get("pinned", False) if prior else False)
 
     record: dict[str, Any] = {
         "id": chat_id,
         "title": title,
         "created_at": created_at,
         "updated_at": updated_at,
+        "pinned": pinned,
         "model": str(chat.get("model") or "base"),
         "language": str(chat.get("language") or "en"),
         "messages": msgs,
@@ -217,7 +253,10 @@ def save_chat(chat: dict[str, Any], path: Path | None = None) -> dict[str, Any] 
 
     remaining = [c for c in existing if c["id"] != chat_id]
     updated_list = [record, *remaining]
-    updated_list.sort(key=lambda c: c.get("updated_at", ""), reverse=True)
+    updated_list.sort(
+        key=lambda c: (1 if c.get("pinned") else 0, c.get("updated_at", "")),
+        reverse=True,
+    )
     updated_list = updated_list[:MAX_CHATS]
 
     _atomic_write_json(
@@ -257,3 +296,56 @@ def delete_chat(chat_id: str, path: Path | None = None) -> bool:
         },
     )
     return True
+
+
+def rename_chat(chat_id: str, new_title: str, path: Path | None = None) -> bool:
+    """Rename a saved chat by ID atomically. Returns True if updated."""
+    cleaned = make_title(new_title)
+    if not chat_id or not str(new_title or "").strip():
+        return False
+    target = _resolve_path(path)
+    existing = load_chats(target)
+    updated = False
+    for chat in existing:
+        if chat["id"] == chat_id:
+            chat["title"] = cleaned
+            updated = True
+            break
+    if not updated:
+        return False
+    _atomic_write_json(
+        target,
+        {
+            "version": SCHEMA_VERSION,
+            "chats": existing,
+        },
+    )
+    return True
+
+
+def toggle_pin_chat(chat_id: str, path: Path | None = None) -> bool | None:
+    """Toggle pinned state for a saved chat by ID. Returns new pinned bool or None if not found."""
+    if not chat_id:
+        return None
+    target = _resolve_path(path)
+    existing = load_chats(target)
+    new_state: bool | None = None
+    for chat in existing:
+        if chat["id"] == chat_id:
+            new_state = not bool(chat.get("pinned", False))
+            chat["pinned"] = new_state
+            break
+    if new_state is None:
+        return None
+    existing.sort(
+        key=lambda c: (1 if c.get("pinned") else 0, c.get("updated_at", "")),
+        reverse=True,
+    )
+    _atomic_write_json(
+        target,
+        {
+            "version": SCHEMA_VERSION,
+            "chats": existing,
+        },
+    )
+    return new_state

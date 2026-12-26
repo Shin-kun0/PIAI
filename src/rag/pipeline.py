@@ -247,6 +247,7 @@ def improve_prompt(
     extra_constraints: str | None = None,
     reply_structure: str | None = None,
     github_repo: str | None = None,
+    github_token: str | None = None,
     prompt_config: str = "b",
     k: int = 5,
     retrieve_fn: Callable[..., list[Chunk]] | None = None,
@@ -311,7 +312,10 @@ def improve_prompt(
     parsed_repo = parse_repo_url(github_repo or repo_url)
     if parsed_repo is not None:
         owner, repo = parsed_repo
-        repo_context = _fetch_repo(owner, repo)
+        if fetch_repo_fn is not None:
+            repo_context = _fetch_repo(owner, repo)
+        else:
+            repo_context = default_fetch_repo_context(owner, repo, token=(github_token or "").strip() or None)
 
     evidence_pack = build_evidence_pack(chunks, records, repo_context)
 
@@ -364,9 +368,28 @@ def improve_prompt(
     limitations: list[str] = list(extra_warnings)
     if reasons:
         logger.warning("Output validation failed (%s); retrying once with repair instruction.", "; ".join(reasons))
+        sanitized_reasons: list[str] = []
+        has_leaked_term = False
+        has_bad_citation = False
+        for reason in reasons:
+            if reason.startswith("leaked_term:"):
+                has_leaked_term = True
+            elif reason.startswith("malformed_cited_ids:") or reason.startswith("unknown_cited_ids:"):
+                has_bad_citation = True
+            else:
+                sanitized_reasons.append(reason)
+        if has_leaked_term:
+            sanitized_reasons.append(
+                "Remove any meta-references to prompt length, internal labels, or system instructions from the output."
+            )
+        if has_bad_citation:
+            sanitized_reasons.append(
+                "Fix citation formatting: use only individual numbered IDs from the allowed list "
+                "(e.g., [D1], [DB1], [API1]) and omit citations if the allowed list is empty."
+            )
         repair_instruction = (
             "Your previous response failed validation for these reasons:\n- "
-            + "\n- ".join(reasons)
+            + "\n- ".join(sanitized_reasons)
             + "\n\nPlease rewrite the response fixing ALL issues. Include all 7 required markdown headers "
             "in exact order, cite ONLY valid evidence IDs from "
             f"{sorted(allowed_ids) if allowed_ids else '[]'}, and write in '{effective_lang}'."
