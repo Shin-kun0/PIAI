@@ -67,19 +67,19 @@ LIGHT_PALETTE: dict[str, str] = {
     "bg": "#F8F6FD",
     "sidebar": "#EFEBF9",
     "surface": "#FFFFFF",
-    "surface_hover": "#F3EFFC",
-    "border": "#DDD6F0",
-    "border_strong": "#BDB3DD",
+    "surface_hover": "#E9E2FA",
+    "border": "#C4BAE0",
+    "border_strong": "#9587C2",
     "text": "#1E1B2E",
-    "muted": "#5B5675",
+    "muted": "#464160",
     "accent": "#6B4FD8",
-    "accent_hover": "#5B3FC4",
-    "accent_pressed": "#4C33A8",
-    "accent_soft": "#E8E1FA",
+    "accent_hover": "#4D32B5",
+    "accent_pressed": "#3F2699",
+    "accent_soft": "#E2D9F8",
     "on_accent": "#FFFFFF",
-    "success": "#2F7D4F",
-    "warning": "#8A5A00",
-    "error": "#B3261E",
+    "success": "#246B42",
+    "warning": "#7A4E00",
+    "error": "#A61E17",
 }
 
 THEMES: dict[str, dict[str, str]] = {
@@ -223,6 +223,48 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stToolbar"] button,
         [data-testid="stMainMenuButton"],
         [data-testid="stToolbarActionButton"],
+        button[data-testid="stExpandSidebarButton"],
+        button[data-testid="stSidebarCollapseButton"],
+        button[data-testid="collapsedControl"] {{
+            color: var(--text) !important;
+            background-color: transparent !important;
+            border: 1px solid transparent !important;
+            border-radius: 10px !important;
+            opacity: 1 !important;
+            visibility: visible !important;
+        }}
+        [data-testid="stHeader"] button:hover,
+        [data-testid="stToolbar"] button:hover,
+        [data-testid="stMainMenuButton"]:hover,
+        [data-testid="stToolbarActionButton"]:hover,
+        button[data-testid="stExpandSidebarButton"]:hover,
+        button[data-testid="stSidebarCollapseButton"]:hover,
+        button[data-testid="collapsedControl"]:hover {{
+            background-color: var(--surface-hover) !important;
+            border-color: var(--border-strong) !important;
+            color: var(--accent) !important;
+        }}
+        [data-testid="stHeader"] button svg,
+        [data-testid="stHeader"] button span,
+        [data-testid="stToolbar"] button svg,
+        [data-testid="stToolbar"] button span,
+        [data-testid="stExpandSidebarButton"] svg,
+        [data-testid="stExpandSidebarButton"] span,
+        [data-testid="stExpandSidebarButton"] [data-testid="stIconMaterial"],
+        [data-testid="stSidebarCollapseButton"] svg,
+        [data-testid="stSidebarCollapseButton"] span,
+        [data-testid="stSidebarCollapseButton"] [data-testid="stIconMaterial"],
+        [data-testid="collapsedControl"] svg,
+        [data-testid="collapsedControl"] span,
+        [data-testid="collapsedControl"] [data-testid="stIconMaterial"] {{
+            color: var(--text) !important;
+            fill: currentColor !important;
+            opacity: 1 !important;
+        }}
+        hr {{
+            border-color: var(--border-strong) !important;
+            opacity: 0.85 !important;
+        }}
         /* Sidebar open header: show "PIAI" on the left and permanent logo toggle on the right */
         [data-testid="stSidebarHeader"] {{
             display: flex !important;
