@@ -30,6 +30,17 @@ _ANALYSIS_KEYWORDS = {
 }
 
 
+DEFAULT_MIN_RERANK_SCORE = 0.15
+
+
+def filter_relevant_chunks(
+    chunks: list[Chunk],
+    min_score: float = DEFAULT_MIN_RERANK_SCORE,
+) -> list[Chunk]:
+    """Drop retrieved chunks whose reranker relevance score is below ``min_score``."""
+    return [ch for ch in chunks if float(getattr(ch, "score", 0.0) or 0.0) >= min_score]
+
+
 def filter_technique_records(records: list[PatternRecord]) -> list[PatternRecord]:
     """Exclude 'act as X' persona rows (lib-P*) from SQLite patterns; keep technique rows only."""
     filtered: list[PatternRecord] = []
@@ -305,6 +316,8 @@ def improve_prompt(
     extra_warnings.extend(upload_warnings)
 
     retrieved_chunks = _retrieve(request, k, effective_lang, session_id=session_id)
+    if retrieve_fn is None:
+        retrieved_chunks = filter_relevant_chunks(list(retrieved_chunks))
     chunks = upload_chunks + list(retrieved_chunks)
     records = filter_technique_records(_query_patterns(task_type, effective_lang))
 
