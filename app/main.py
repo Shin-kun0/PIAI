@@ -835,7 +835,10 @@ def _render_copy_button(text: str, *, key_suffix: str) -> None:
       }})();
     </script>
     """
-    components.html(html, height=34)
+    if hasattr(st, "iframe"):
+        st.iframe(html, height=34)
+    else:
+        components.html(html, height=34)
 
 
 def _render_generated_prompt_panel(
@@ -2145,7 +2148,10 @@ def main() -> None:
     _consume_completed_job()
     pending_cookie_js = st.session_state.pop("_pending_cookie_js", None)
     if pending_cookie_js:
-        components.html(pending_cookie_js, height=0)
+        if hasattr(st, "iframe"):
+            st.iframe(pending_cookie_js, height=1)
+        else:
+            components.html(pending_cookie_js, height=0)
     apply_theme(st.session_state.ui_theme_mode)
     mount_dot_grid(st.session_state.ui_theme_mode)
     _render_theme_switcher()

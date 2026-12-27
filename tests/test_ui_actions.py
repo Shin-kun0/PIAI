@@ -810,17 +810,19 @@ def test_chat_copy_button_renders_for_agent_responses_only(logged_in_session) ->
             lang=lang,
         )
 
-    real_html = __import__("streamlit.components.v1", fromlist=["html"]).html
+    import streamlit as st_mod
 
-    def spy_html(html_str: str, *args: object, **kwargs: object) -> object:
+    real_iframe = st_mod.iframe
+
+    def spy_iframe(html_str: str, *args: object, **kwargs: object) -> object:
         if "pi-copy-btn-" in str(html_str):
             copied_htmls.append(str(html_str))
-        return real_html(html_str, *args, **kwargs)
+        return real_iframe(html_str, *args, **kwargs)
 
     with (
         patch("app.backend.run_improver", side_effect=fake_run_improver),
         patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
-        patch("streamlit.components.v1.html", side_effect=spy_html),
+        patch("streamlit.iframe", side_effect=spy_iframe),
     ):
         at = logged_in_session.open_app()
         assert not at.exception
