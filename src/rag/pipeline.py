@@ -261,6 +261,7 @@ def improve_prompt(
     github_token: str | None = None,
     prompt_config: str = "b",
     k: int = 5,
+    rewrite: bool = True,
     retrieve_fn: Callable[..., list[Chunk]] | None = None,
     query_patterns_fn: Callable[[str, str], list[PatternRecord]] | None = None,
     fetch_repo_fn: Callable[[str, str], RepoContext] | None = None,
@@ -315,7 +316,21 @@ def improve_prompt(
     upload_chunks, upload_warnings = _extract_upload_chunks(uploads)
     extra_warnings.extend(upload_warnings)
 
-    retrieved_chunks = _retrieve(request, k, effective_lang, session_id=session_id)
+    import inspect as _inspect
+
+    _retrieve_params = _inspect.signature(_retrieve).parameters
+    if "rewrite" in _retrieve_params or any(
+        p.kind == _inspect.Parameter.VAR_KEYWORD for p in _retrieve_params.values()
+    ):
+        retrieved_chunks = _retrieve(
+            request,
+            k,
+            effective_lang,
+            session_id=session_id,
+            rewrite=rewrite,
+        )
+    else:
+        retrieved_chunks = _retrieve(request, k, effective_lang, session_id=session_id)
     if retrieve_fn is None:
         retrieved_chunks = filter_relevant_chunks(list(retrieved_chunks))
     chunks = upload_chunks + list(retrieved_chunks)

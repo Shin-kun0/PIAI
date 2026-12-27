@@ -222,3 +222,40 @@ def test_eval_end_to_end_dry_run_and_scoring(tmp_path: Path, capsys: pytest.Capt
     assert rc == 0
     out = capsys.readouterr().out
     assert "Planned end-to-end configurations (4 total)" in out
+
+
+def test_improve_prompt_wires_query_rewriting_flag() -> None:
+    seen_rewrite: list[bool] = []
+
+    def spy_retrieve(
+        query: str,
+        k: int,
+        lang: str,
+        session_id: str | None = None,
+        *,
+        rewrite: bool = False,
+    ) -> list[Chunk]:
+        seen_rewrite.append(rewrite)
+        return _stub_retrieve(query, k, lang, session_id=session_id)
+
+    improve_prompt(
+        request="Add validation",
+        lang="en",
+        repo_url="Shin-kun0/PIAI",
+        retrieve_fn=spy_retrieve,
+        query_patterns_fn=_stub_patterns,
+        fetch_repo_fn=_stub_repo,
+        llm_callable=lambda _m, _mod: VALID_EN_OUTPUT,
+    )
+    improve_prompt(
+        request="Add validation",
+        lang="en",
+        repo_url="Shin-kun0/PIAI",
+        rewrite=False,
+        retrieve_fn=spy_retrieve,
+        query_patterns_fn=_stub_patterns,
+        fetch_repo_fn=_stub_repo,
+        llm_callable=lambda _m, _mod: VALID_EN_OUTPUT,
+    )
+    assert seen_rewrite == [True, False]
+

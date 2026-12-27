@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from html import escape
+import json
 from pathlib import Path
 import re
 import sys
@@ -782,13 +783,69 @@ def _select_prompt_panel(msg_idx: int) -> None:
     st.session_state.selected_prompt_idx = msg_idx
 
 
+def _render_copy_button(text: str, *, key_suffix: str) -> None:
+    """Render a compact one-click Copy button for an assistant response prompt."""
+    payload = json.dumps(text).replace("</", "<\\/")
+    btn_id = f"pi-copy-btn-{key_suffix}"
+    html = f"""
+    <div style="display:flex;align-items:center;margin:2px 0 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+      <button id="{btn_id}" type="button"
+        style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;
+               border:1px solid rgba(148,163,184,0.35);background:transparent;color:rgba(148,163,184,0.95);
+               font-size:12px;font-weight:500;cursor:pointer;transition:all 120ms ease;">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+        </svg>
+        <span class="label">Copy prompt</span>
+      </button>
+    </div>
+    <script>
+      (function() {{
+        const btn = document.getElementById({json.dumps(btn_id)});
+        if (!btn) return;
+        const text = {payload};
+        const label = btn.querySelector('.label');
+        btn.addEventListener('click', async () => {{
+          let ok = false;
+          try {{
+            if (navigator.clipboard && navigator.clipboard.writeText) {{
+              await navigator.clipboard.writeText(text);
+              ok = true;
+            }}
+          }} catch (e) {{}}
+          if (!ok) {{
+            try {{
+              const ta = document.createElement('textarea');
+              ta.value = text;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              ok = document.execCommand('copy');
+              document.body.removeChild(ta);
+            }} catch (e) {{}}
+          }}
+          if (label) {{
+            label.textContent = ok ? 'Copied!' : 'Copy failed';
+            setTimeout(() => {{ label.textContent = 'Copy prompt'; }}, 1500);
+          }}
+        }});
+      }})();
+    </script>
+    """
+    components.html(html, height=34)
+
+
 def _render_generated_prompt_panel(
     message: dict[str, object] | None,
     msg_idx: int | None,
     is_last_assistant: bool,
     original_prompt: str | None,
 ) -> None:
-    """Render the latest generated prompt in the header panel with copy, downloads, Compare, and Regenerate."""
+    """Render the latest generated prompt in the header panel as an editable field with downloads."""
+    del is_last_assistant, original_prompt
     lang = str(st.session_state.get("active_chat_lang") or "en").strip().lower()
     content = str(message.get("content") or "") if isinstance(message, dict) else ""
 
@@ -802,7 +859,19 @@ def _render_generated_prompt_panel(
             st.info(empty_msg)
             return
 
-        st.code(content, language="markdown", wrap_lines=True)
+        chat_scope = str(st.session_state.get("active_chat_id") or "draft")
+        editor_key = f"generated_prompt_editor_{chat_scope}_{msg_idx}"
+        edited_content = st.text_area(
+            "Generated Prompt",
+            value=content,
+            height=360,
+            key=editor_key,
+            label_visibility="collapsed",
+        )
+        if edited_content != content and 0 <= msg_idx < len(st.session_state.messages):
+            st.session_state.messages[msg_idx]["content"] = edited_content
+            _persist_active_chat(lang=str(message.get("lang") or lang))
+            content = edited_content
 
         stamp = str(
             message.get("download_stamp")
@@ -810,9 +879,6 @@ def _render_generated_prompt_panel(
         )
         md_bytes, md_name = _build_download_payload(content, stamp, "md")
         txt_bytes, txt_name = _build_download_payload(content, stamp, "txt")
-        compare_key = f"compare_toggle_{msg_idx}"
-        if compare_key not in st.session_state:
-            st.session_state[compare_key] = False
 
         with st.container(key="pi_prompt_actions", horizontal=True, vertical_alignment="center", gap="small"):
             st.download_button(
@@ -831,29 +897,6 @@ def _render_generated_prompt_panel(
                 key=f"download_txt_{msg_idx}",
                 width="content",
             )
-            show_compare = st.toggle(
-                "Compare",
-                key=compare_key,
-            )
-            if is_last_assistant and original_prompt:
-                if st.button(
-                    "Regenerate",
-                    icon=":material/refresh:",
-                    key=f"regenerate_btn_{msg_idx}",
-                    width="content",
-                    disabled=bool(st.session_state.is_generating),
-                ):
-                    _queue_regenerate(msg_idx)
-                    st.rerun(scope="app")
-
-        if show_compare:
-            col_orig, col_imp = st.columns(2, gap="medium")
-            with col_orig:
-                st.caption("Original")
-                st.markdown(original_prompt or "_Original prompt unavailable._")
-            with col_imp:
-                st.caption("Improved")
-                st.markdown(content)
 
         # Info caption: display only values that are genuinely known
         msg_model = message.get("model_id") or message.get("model") or DEFAULT_MODEL_ID
@@ -1305,9 +1348,314 @@ _TR_GOODBYES = {
     "baybay",
     "bb",
 }
+_TR_ASCII_TABLE = str.maketrans("çğıöşü", "cgiosu")
+_GREETING_APOSTROPHE_RE = re.compile(r"['’]")
 _GREETING_STRIP_RE = re.compile(r"[^a-zA-ZçğıöşüÇĞİÖŞÜ\s]", re.UNICODE)
-_ELONGATED_EN_GREETING_RE = re.compile(r"^(?:hi+|hey+|hello+|yo+|hii+ there|heyy+ there|helloo+ there)$")
-_ELONGATED_TR_GREETING_RE = re.compile(r"^(?:selam+|merhaba+|naber+)$")
+
+# Compositional social-phrase tables (ASCII-folded for matching; language tracked per phrase).
+# Each phrase is a tuple of lowercase ASCII-folded words.
+_SOCIAL_PHRASES: dict[tuple[str, str], tuple[tuple[str, ...], ...]] = {
+    ("en", "greeting"): (
+        ("good", "morning"),
+        ("good", "afternoon"),
+        ("good", "evening"),
+        ("hi", "there"),
+        ("hello", "there"),
+        ("hey", "there"),
+        ("hi",),
+        ("hello",),
+        ("hey",),
+        ("yo",),
+        ("greetings",),
+        ("helo",),
+        ("hllo",),
+    ),
+    ("tr", "greeting"): (
+        ("iyi", "aksamlar"),
+        ("iyi", "gunler"),
+        ("ne", "haber"),
+        ("merhaba",),
+        ("merhabalar",),
+        ("selam",),
+        ("selamlar",),
+        ("gunaydin",),
+        ("tunaydin",),
+        ("naber",),
+        ("mrb",),
+        ("slm",),
+        ("gnydn",),
+        ("selm",),
+    ),
+    ("en", "thanks"): (
+        ("thank", "you", "so", "much"),
+        ("thank", "you", "very", "much"),
+        ("thanks", "so", "much"),
+        ("thanks", "a", "lot"),
+        ("thanks", "a", "ton"),
+        ("thanks", "a", "bunch"),
+        ("many", "thanks"),
+        ("thank", "you"),
+        ("thank", "u"),
+        ("much", "appreciated"),
+        ("i", "appreciate", "it"),
+        ("appreciate", "it"),
+        ("thanks",),
+        ("thank",),
+        ("thx",),
+        ("ty",),
+        ("tysm",),
+        ("tyvm",),
+        ("tnx",),
+        ("thanx",),
+        ("thks",),
+        ("thnks",),
+        ("thaks",),
+        ("thankyou",),
+        ("thanku",),
+        ("cheers",),
+        ("appreciated",),
+    ),
+    ("tr", "thanks"): (
+        ("cok", "tesekkur", "ederim"),
+        ("cok", "tesekkur", "ediyorum"),
+        ("tesekkur", "ederim"),
+        ("tesekkur", "ediyorum"),
+        ("cok", "tesekkurler"),
+        ("eline", "saglik"),
+        ("ellerine", "saglik"),
+        ("emegine", "saglik"),
+        ("sag", "ol"),
+        ("sag", "olun"),
+        ("tesekkurler",),
+        ("tesekkur",),
+        ("tsk",),
+        ("tskr",),
+        ("tsklr",),
+        ("tskler",),
+        ("sagol",),
+        ("sagolun",),
+        ("sgl",),
+        ("eyvallah",),
+        ("eyv",),
+        ("eyw",),
+        ("mersi",),
+    ),
+    ("en", "goodbye"): (
+        ("have", "a", "good", "day"),
+        ("have", "a", "nice", "day"),
+        ("have", "a", "great", "day"),
+        ("have", "a", "good", "one"),
+        ("have", "a", "nice", "evening"),
+        ("have", "a", "good", "weekend"),
+        ("see", "you", "later"),
+        ("see", "you"),
+        ("see", "ya"),
+        ("take", "care"),
+        ("good", "night"),
+        ("good", "bye"),
+        ("good", "day"),
+        ("bye", "bye"),
+        ("byebye",),
+        ("goodbye",),
+        ("goodnight",),
+        ("bye",),
+        ("cya",),
+        ("gdbye",),
+        ("gudbye",),
+    ),
+    ("tr", "goodbye"): (
+        ("kendine", "iyi", "bak"),
+        ("hosca", "kal"),
+        ("gule", "gule"),
+        ("iyi", "geceler"),
+        ("iyi", "calismalar"),
+        ("kolay", "gelsin"),
+        ("bay", "bay"),
+        ("gorusuruz",),
+        ("hoscakal",),
+        ("baybay",),
+        ("bb",),
+        ("grsrz",),
+    ),
+    ("en", "praise"): (
+        ("you", "are", "the", "best"),
+        ("youre", "the", "best"),
+        ("you", "are", "great"),
+        ("youre", "great"),
+        ("you", "are", "awesome"),
+        ("youre", "awesome"),
+        ("you", "rock"),
+        ("good", "job"),
+        ("great", "job"),
+        ("nice", "job"),
+        ("awesome", "job"),
+        ("well", "done"),
+        ("nicely", "done"),
+        ("nice", "work"),
+        ("great", "work"),
+        ("good", "work"),
+        ("that", "helps"),
+        ("that", "helped"),
+        ("very", "helpful"),
+        ("so", "helpful"),
+        ("super", "helpful"),
+        ("love", "it"),
+        ("loved", "it"),
+        ("spot", "on"),
+        ("helpful",),
+        ("awesome",),
+        ("amazing",),
+        ("brilliant",),
+        ("perfect",),
+        ("fantastic",),
+        ("wonderful",),
+    ),
+    ("tr", "praise"): (
+        ("cok", "isime", "yaradi"),
+        ("isime", "yaradi"),
+        ("helal", "olsun"),
+        ("guzel", "oldu"),
+        ("super", "oldu"),
+        ("harika", "oldu"),
+        ("cok", "guzel"),
+        ("cok", "iyi"),
+        ("harika",),
+        ("super",),
+        ("mukemmel",),
+        ("aferin",),
+        ("bravo",),
+        ("helal",),
+    ),
+    ("en", "ack"): (
+        ("sounds", "good"),
+        ("all", "good"),
+        ("got", "it"),
+        ("no", "problem"),
+        ("for", "the", "prompt"),
+        ("for", "this", "prompt"),
+        ("for", "the", "help"),
+        ("for", "your", "help"),
+        ("for", "the", "answer"),
+        ("for", "the", "response"),
+        ("for", "the", "reply"),
+        ("for", "everything"),
+        ("for", "this"),
+        ("for", "that"),
+        ("so", "much"),
+        ("very", "much"),
+        ("a", "lot"),
+        ("a", "ton"),
+        ("a", "bunch"),
+        ("ok",),
+        ("okay",),
+        ("k",),
+        ("alright",),
+        ("cool",),
+        ("nice",),
+        ("great",),
+        ("gotcha",),
+        ("np",),
+        ("sure",),
+        ("yep",),
+        ("yup",),
+        ("yeah",),
+        ("man",),
+        ("bro",),
+        ("mate",),
+        ("buddy",),
+        ("dude",),
+        ("friend",),
+        ("piai",),
+        ("bot",),
+        ("assistant",),
+        ("again",),
+    ),
+    ("tr", "ack"): (
+        ("her", "sey", "icin"),
+        ("prompt", "icin"),
+        ("istem", "icin"),
+        ("yardim", "icin"),
+        ("yardimin", "icin"),
+        ("yardiminiz", "icin"),
+        ("cevap", "icin"),
+        ("yanit", "icin"),
+        ("bunun", "icin"),
+        ("tamam",),
+        ("tamamdir",),
+        ("peki",),
+        ("oldu",),
+        ("anladim",),
+        ("guzel",),
+        ("dostum",),
+        ("hocam",),
+        ("abi",),
+        ("kardesim",),
+        ("arkadasim",),
+        ("piai",),
+        ("asistan",),
+        ("tekrar",),
+        ("cok",),
+    ),
+}
+
+# Canonical words eligible for 1-edit typo tolerance (length >= 5 to avoid matching short commands).
+_SOCIAL_FUZZY_WORDS = {
+    "hello",
+    "greetings",
+    "thanks",
+    "thank",
+    "cheers",
+    "appreciated",
+    "goodbye",
+    "goodnight",
+    "awesome",
+    "amazing",
+    "brilliant",
+    "perfect",
+    "fantastic",
+    "wonderful",
+    "helpful",
+    "merhaba",
+    "merhabalar",
+    "selam",
+    "selamlar",
+    "gunaydin",
+    "tunaydin",
+    "naber",
+    "tesekkur",
+    "tesekkurler",
+    "sagol",
+    "sagolun",
+    "eyvallah",
+    "gorusuruz",
+    "hoscakal",
+    "harika",
+    "mukemmel",
+}
+
+_SMALL_TALK_REPLIES: dict[tuple[str, str], str] = {
+    ("en", "greeting"): "Hi! What request, document, or repository would you like PIAI to turn into a structured prompt?",
+    ("tr", "greeting"): "Merhaba! PIAI'nin yapılandırılmış bir isteme dönüştürmesini istediğiniz görev, belge veya depo nedir?",
+    ("en", "thanks"): "You're welcome! Let me know if you'd like to improve another prompt.",
+    ("tr", "thanks"): "Rica ederim! Başka bir istemi geliştirmek isterseniz buradayım.",
+    ("en", "goodbye"): "Goodbye! Come back anytime you need help crafting a prompt.",
+    ("tr", "goodbye"): "Görüşürüz! Başka bir istem hazırlamak istediğinizde tekrar beklerim.",
+    ("en", "praise"): "Glad that helped! Let me know if you'd like to improve another prompt.",
+    ("tr", "praise"): "Yardımcı olmasına sevindim! Başka bir istemi geliştirmek isterseniz buradayım.",
+}
+
+# Flattened phrase index sorted longest-first for greedy compositional matching.
+_SORTED_SOCIAL_PHRASES: tuple[tuple[tuple[str, ...], str, str], ...] = tuple(
+    sorted(
+        (
+            (phrase, lang, kind)
+            for (lang, kind), phrases in _SOCIAL_PHRASES.items()
+            for phrase in phrases
+        ),
+        key=lambda item: len(item[0]),
+        reverse=True,
+    )
+)
 
 _EN_IDENTITY_HELP = {
     "who are you",
@@ -1373,8 +1721,83 @@ _TR_INTRO_REPLY = (
 
 
 def _normalize_instant_query(prompt: str) -> str:
-    cleaned = _GREETING_STRIP_RE.sub("", (prompt or "").strip().lower())
+    raw = _GREETING_APOSTROPHE_RE.sub("", (prompt or "").strip().lower())
+    cleaned = _GREETING_STRIP_RE.sub(" ", raw)
     return " ".join(cleaned.split())
+
+
+def _fold_tr(text: str) -> str:
+    return text.translate(_TR_ASCII_TABLE)
+
+
+def _collapse_repeats(token: str) -> str:
+    return re.sub(r"(.)\1+", r"\1", token)
+
+
+def _is_edit_distance_at_most_one(a: str, b: str) -> bool:
+    """Return True if Levenshtein distance between ``a`` and ``b`` is <= 1."""
+    if a == b:
+        return True
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        return sum(ca != cb for ca, cb in zip(a, b)) <= 1
+    # Ensure a is the shorter string
+    if la > lb:
+        a, b = b, a
+        la, lb = lb, la
+    i = j = diffs = 0
+    while i < la and j < lb:
+        if a[i] == b[j]:
+            i += 1
+            j += 1
+        else:
+            diffs += 1
+            if diffs > 1:
+                return False
+            j += 1
+    return True
+
+
+def _social_word_matches(token: str, target: str) -> bool:
+    """Return True if an ASCII-folded token matches a target social word (exact, repeat-collapsed, or 1-edit typo)."""
+    if token == target:
+        return True
+    collapsed_tok = _collapse_repeats(token)
+    collapsed_tgt = _collapse_repeats(target)
+    if collapsed_tok == collapsed_tgt:
+        return True
+    if target in _SOCIAL_FUZZY_WORDS and len(token) >= 4:
+        if _is_edit_distance_at_most_one(token, target) or _is_edit_distance_at_most_one(
+            collapsed_tok, collapsed_tgt
+        ):
+            return True
+    return False
+
+
+def _match_social_phrases(tokens: list[str]) -> list[tuple[str, str]] | None:
+    """Return list of (lang, kind) segments if ALL tokens are covered by social phrases, else None."""
+    if not tokens or len(tokens) > 12:
+        return None
+    n = len(tokens)
+    pos = 0
+    matched: list[tuple[str, str]] = []
+    while pos < n:
+        found: tuple[int, str, str] | None = None
+        for phrase, lang, kind in _SORTED_SOCIAL_PHRASES:
+            plen = len(phrase)
+            if pos + plen > n:
+                continue
+            if all(_social_word_matches(tokens[pos + i], phrase[i]) for i in range(plen)):
+                found = (plen, lang, kind)
+                break
+        if found is None:
+            return None
+        plen, lang, kind = found
+        matched.append((lang, kind))
+        pos += plen
+    return matched
 
 
 def _detect_pure_greeting(
@@ -1383,42 +1806,34 @@ def _detect_pure_greeting(
     uploads: Sequence[object] | None = None,
     repo_url: str | None = None,
 ) -> tuple[str, str] | None:
-    """Return (lang, reply) for pure EN/TR greetings, thanks, or goodbyes with no uploads/repo, else None."""
+    """Return (lang, reply) when the entire message consists of EN/TR social phrases (greetings, thanks, goodbyes, well-wishes, praise, acknowledgements) with no uploads/repo, else None."""
     if uploads or (repo_url or "").strip():
         return None
     normalized = _normalize_instant_query(prompt)
     if not normalized:
         return None
-    if normalized in _EN_GREETINGS or _ELONGATED_EN_GREETING_RE.match(normalized):
-        return (
-            "en",
-            "Hi! What request, document, or repository would you like PIAI to turn into a structured prompt?",
-        )
-    if normalized in _TR_GREETINGS or _ELONGATED_TR_GREETING_RE.match(normalized):
-        return (
-            "tr",
-            "Merhaba! PIAI'nin yapılandırılmış bir isteme dönüştürmesini istediğiniz görev, belge veya depo nedir?",
-        )
-    if normalized in _EN_THANKS:
-        return (
-            "en",
-            "You're welcome! Let me know if you'd like to improve another prompt.",
-        )
-    if normalized in _TR_THANKS:
-        return (
-            "tr",
-            "Rica ederim! Başka bir istemi geliştirmek isterseniz buradayım.",
-        )
-    if normalized in _EN_GOODBYES:
-        return (
-            "en",
-            "Goodbye! Come back anytime you need help crafting a prompt.",
-        )
-    if normalized in _TR_GOODBYES:
-        return (
-            "tr",
-            "Görüşürüz! Başka bir istem hazırlamak istediğinizde tekrar beklerim.",
-        )
+    folded = _fold_tr(normalized)
+    tokens = folded.split()
+
+    segments = _match_social_phrases(tokens)
+    if not segments:
+        return None
+
+    # Require at least one primary social intent (not bare acknowledgements/address words alone)
+    primary_kinds = {kind for _lang, kind in segments if kind != "ack"}
+    if not primary_kinds:
+        return None
+
+    # Pick language: prefer TR if any primary segment is TR or original text has Turkish characters
+    has_tr_segment = any(lang == "tr" for lang, kind in segments if kind != "ack") or any(
+        ch in "çğıöşü" for ch in normalized
+    )
+    reply_lang = "tr" if has_tr_segment else "en"
+
+    # Pick reply type by priority: goodbye > thanks > praise > greeting
+    for candidate_kind in ("goodbye", "thanks", "praise", "greeting"):
+        if candidate_kind in primary_kinds:
+            return (reply_lang, _SMALL_TALK_REPLIES[(reply_lang, candidate_kind)])
     return None
 
 
@@ -1819,7 +2234,10 @@ def main() -> None:
                     if message.get("error"):
                         st.error(str(message["error"]))
                     else:
-                        st.markdown(str(message.get("content") or ""))
+                        assistant_content = str(message.get("content") or "")
+                        st.markdown(assistant_content)
+                        if assistant_content and not message.get("is_greeting"):
+                            _render_copy_button(assistant_content, key_suffix=str(idx))
         return False
 
     if _render_chat_history():

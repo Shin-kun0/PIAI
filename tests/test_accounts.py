@@ -212,10 +212,11 @@ def test_full_account_lifecycle_restart_persistence_and_second_user_isolation(tm
         at2.run()
         assert not at2.exception
         assert len(at2.session_state["messages"]) == 2
-        assert len(at2.code) == 0
+        assert len([ta for ta in at2.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]) == 0
         at2.button(key="nav_prompt_button").click().run()
-        assert len(at2.code) == 1
-        assert "Help me design a REST API" in at2.code[0].value
+        editors = [ta for ta in at2.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]
+        assert len(editors) == 1
+        assert "Help me design a REST API" in editors[0].value
 
         # 6. Second user (Bob) signs up in a fresh session -> cannot see Alice's chats or settings
         at3 = AppTest.from_file(_APP_PATH, default_timeout=10).run()

@@ -96,11 +96,10 @@ def test_result_actions_compare_downloads_and_regenerate(logged_in_session) -> N
         at.button(key="nav_prompt_button").click().run()
         assert not at.exception
 
-        # Latest generated prompt is shown ONCE in the header panel
-        code_blocks = list(at.code)
-        assert len(code_blocks) == 1
-        assert code_blocks[0].language == "markdown"
-        assert "Improved v2" in code_blocks[0].value
+        # Latest generated prompt is shown ONCE in the header panel as an editable text area
+        editors = [ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]
+        assert len(editors) == 1
+        assert "Improved v2" in editors[0].value
 
         # Download buttons exist for the selected prompt in the panel (plus sidebar Share chat .md)
         downloads = [d for d in at.get("download_button") if d.key and d.key.startswith("download_")]
@@ -124,50 +123,27 @@ def test_result_actions_compare_downloads_and_regenerate(logged_in_session) -> N
         assert payload_name == "piai_prompt_20261221_120000.md"
         assert payload_bytes == "café 🚀".encode("utf-8")
 
-        # Compare toggle renders two columns (Original vs Improved)
-        at.toggle(key="compare_toggle_3").set_value(True).run()
-        assert not at.exception
-        captions = [c.value for c in at.caption]
-        assert "Original" in captions
-        assert "Improved" in captions
-        assert any("Original" in c and "Improved" in c for c in ["".join(captions)])
-        assert any("second prompt" in m.value for m in at.markdown)
+        # Compare toggle and Regenerate button are removed from the Generated Prompt panel
+        compare_keys = [t.key for t in at.toggle if t.key and t.key.startswith("compare_toggle_")]
+        regen_keys = [b.key for b in at.button if b.key and b.key.startswith("regenerate_btn_")]
+        assert compare_keys == []
+        assert regen_keys == []
 
         # Info caption includes known model, language, and response time
+        captions = [c.value for c in at.caption]
         assert any(
             "Model:" in c and "Language:" in c and "Response time:" in c
             for c in captions
         )
 
-        # Regenerate exists ONLY on the last assistant message (index 3), NOT on index 1
-        regen_keys = [
-            btn.key for btn in at.button if btn.key and btn.key.startswith("regenerate_btn_")
-        ]
-        assert regen_keys == ["regenerate_btn_3"]
-
-        # Toggle Thinking on via composer state, then click Regenerate -> replaces ONLY last assistant answer
-        composer_state["thinking"] = True
-        at.run()
-        calls_before_regen = len(calls)
-
-        at.button(key="regenerate_btn_3").click().run()
+        # Editing the prompt in the text area updates the message and downloads
+        edited_text = "User-edited improved prompt — custom"
+        at.text_area(key=editors[0].key).set_value(edited_text).run()
         assert not at.exception
-        assert len(calls) == calls_before_regen + 1
-        assert calls[-1] == {
-            "request": "second prompt",
-            "lang": "en",
-            "thinking": True,
-            "web_search": False,
-        }
-
-        # First assistant answer (idx 1) is unchanged; last assistant answer (idx 3) is replaced
-        assert "Improved v1" in at.session_state["messages"][1]["content"]
-        assert "Improved v3 (tuned/en): second prompt" in at.session_state["messages"][3]["content"]
-
-        # Subsequent rerun must NOT re-trigger Regenerate
-        at.run()
-        assert not at.exception
-        assert len(calls) == calls_before_regen + 1
+        assert at.session_state["messages"][3]["content"] == edited_text
+        dl_calls_after = {c.kwargs["key"]: c.kwargs for c in spy_dl.call_args_list}
+        assert dl_calls_after["download_md_3"]["data"] == edited_text.encode("utf-8")
+        assert dl_calls_after["download_txt_3"]["data"] == edited_text.encode("utf-8")
 
 
 def test_reloaded_saved_chat_has_working_actions_and_known_metadata_only(logged_in_session) -> None:
@@ -196,16 +172,17 @@ def test_reloaded_saved_chat_has_working_actions_and_known_metadata_only(logged_
         assert not at.exception
 
         # Panel is closed by default in chat area; open it via header icon
-        assert len(at.code) == 0
+        assert len([ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]) == 0
         at.button(key="nav_prompt_button").click().run()
         assert not at.exception
 
-        assert len(at.code) == 1
-        assert at.code[0].value == "saved improved prompt — Türkçe"
+        editors = [ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]
+        assert len(editors) == 1
+        assert editors[0].value == "saved improved prompt — Türkçe"
         assert at.get_by_key("download_md_1") is not None
         assert at.get_by_key("download_txt_1") is not None
-        assert at.toggle(key="compare_toggle_1") is not None
-        assert at.button(key="regenerate_btn_1") is not None
+        assert [t.key for t in at.toggle if t.key and t.key.startswith("compare_toggle_")] == []
+        assert [b.key for b in at.button if b.key and b.key.startswith("regenerate_btn_")] == []
 
         # Known model & language shown; unknown response time omitted
         info_captions = [c.value for c in at.caption if "Model:" in c.value]
@@ -255,7 +232,7 @@ def test_prompt_panel_empty_state_chat_switch_and_model_defaults(logged_in_sessi
         # Empty state when no prompt exists yet
         at.button(key="nav_prompt_button").click().run()
         assert not at.exception
-        assert len(at.code) == 0
+        assert len([ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]) == 0
         assert any("No generated prompt yet" in i.value for i in at.info)
 
         # Switch to chat-a -> panel closes, then re-opening shows improved a
@@ -264,8 +241,9 @@ def test_prompt_panel_empty_state_chat_switch_and_model_defaults(logged_in_sessi
         assert not at.exception
         assert at.session_state["prompt_panel_open"] is False
         at.button(key="nav_prompt_button").click().run()
-        assert len(at.code) == 1
-        assert at.code[0].value == "improved a"
+        editors_a = [ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]
+        assert len(editors_a) == 1
+        assert editors_a[0].value == "improved a"
 
         # Switch to chat-b -> panel closes, re-opening shows improved b
         sidebar_actions.append({"type": "select", "id": "chat-b"})
@@ -273,8 +251,9 @@ def test_prompt_panel_empty_state_chat_switch_and_model_defaults(logged_in_sessi
         assert not at.exception
         assert at.session_state["prompt_panel_open"] is False
         at.button(key="nav_prompt_button").click().run()
-        assert len(at.code) == 1
-        assert at.code[0].value == "improved b"
+        editors_b = [ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]
+        assert len(editors_b) == 1
+        assert editors_b[0].value == "improved b"
 
         # Open Account & Settings -> read-only Model defaults section shows real defaults
         at.button(key="nav_account_button").click().run()
@@ -347,8 +326,9 @@ def test_pure_greetings_en_tr_bypass_pipeline_and_preserve_prompt_panel(logged_i
         assert any("Merhaba!" in m.value for m in at.markdown)
 
         at.button(key="nav_prompt_button").click().run()
-        assert len(at.code) == 1
-        assert "Improved: Hi, help me write a Python script" in at.code[0].value
+        editors = [ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]
+        assert len(editors) == 1
+        assert "Improved: Hi, help me write a Python script" in editors[0].value
 
 
 def test_identity_and_help_en_tr_bypass_pipeline_without_catching_real_tasks(logged_in_session) -> None:
@@ -420,8 +400,9 @@ def test_identity_and_help_en_tr_bypass_pipeline_without_catching_real_tasks(log
         assert calls == ["help me write a Python script"]
 
         at.button(key="nav_prompt_button").click().run()
-        assert len(at.code) == 1
-        assert "Improved: help me write a Python script" in at.code[0].value
+        editors = [ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]
+        assert len(editors) == 1
+        assert "Improved: help me write a Python script" in editors[0].value
 
 
 def test_background_generation_survives_navigation_and_persists(logged_in_session) -> None:
@@ -554,8 +535,9 @@ def test_pure_thanks_goodbyes_and_greeting_variants_bypass_pipeline(logged_in_se
 
         # Verify Generated Prompt panel is still the original prompt
         at.button(key="nav_prompt_button").click().run()
-        assert len(at.code) == 1
-        assert "Improved: Write a REST API in FastAPI" in at.code[0].value
+        editors = [ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]
+        assert len(editors) == 1
+        assert "Improved: Write a REST API in FastAPI" in editors[0].value
 
         # 3. Return to chat and send mixed thanks + task -> must call model
         at.button(key="nav_prompt_button").click().run()
@@ -621,5 +603,244 @@ def test_background_generation_blocks_duplicates_and_isolates_chat(logged_in_ses
         assert any("Isolated result: original task" in m.value for m in at.markdown)
         saved = list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)
         assert len(saved) == 1
+
+
+def test_small_talk_typo_punctuation_and_task_guard(logged_in_session) -> None:
+    """Small talk with typos/punctuation bypasses the model and preserves Generated Prompt; real tasks and short commands still reach the model."""
+    from app.main import _detect_pure_greeting
+
+    # EN typos, abbreviations, punctuation, and appreciative phrases
+    for msg in (
+        "tthanks",
+        "tthanks!!",
+        "thnks",
+        "thnks...",
+        "ty",
+        "ty!",
+        "thanks for the prompt",
+        "Thanks for the prompt!",
+        "thnks for the prompt.",
+        "hellooo!",
+        "goodby!",
+    ):
+        res = _detect_pure_greeting(msg)
+        assert res is not None and res[0] == "en", f"Expected EN small-talk match for {msg!r}"
+
+    # TR equivalents with typos, abbreviations, punctuation, and appreciative phrases
+    for msg in (
+        "teşekkürlerr",
+        "tesekurler!",
+        "tşk",
+        "tsk!",
+        "sağolll",
+        "prompt için teşekkürler",
+        "prompt için teşekkürler!",
+        "istem için çok teşekkür ederim",
+        "eline sağlık!",
+        "merhba!",
+        "gorusurz!",
+    ):
+        res = _detect_pure_greeting(msg)
+        assert res is not None and res[0] == "tr", f"Expected TR small-talk match for {msg!r}"
+
+    # Real tasks and short commands must NOT be caught as small talk
+    for msg in (
+        "thanks, now add tests",
+        "thanks,now add tests",
+        "fix it",
+        "teşekkürler, şimdi test ekle",
+        "düzelt",
+    ):
+        assert _detect_pure_greeting(msg) is None, f"Must NOT catch real task {msg!r}"
+
+    calls: list[str] = []
+    composer_queue: list[ComposerResult] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        return composer_queue.pop(0) if composer_queue else ComposerResult(submitted=False)
+
+    def fake_run_improver(request: str, lang: str = "en", **_kwargs: object) -> ImproverResponse:
+        calls.append(request)
+        return ImproverResponse(
+            stream=iter([f"Improved: {request}"]),
+            sources=[],
+            warnings=[],
+            model_id="piai-v2",
+            lang=lang,
+        )
+
+    with (
+        patch("app.backend.run_improver", side_effect=fake_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
+    ):
+        at = logged_in_session.open_app()
+        assert not at.exception
+
+        # 1. Generate an initial prompt
+        composer_queue.append(ComposerResult(text="Build a CLI parser in Python", submitted=True))
+        at.run()
+        assert not at.exception
+        assert calls == ["Build a CLI parser in Python"]
+
+        # 2. Send typo/punctuation/phrase small talk -> must NOT call model or change Generated Prompt
+        for msg in ("tthanks", "thnks", "ty", "thanks for the prompt", "prompt için teşekkürler"):
+            composer_queue.append(ComposerResult(text=msg, submitted=True))
+            at.run()
+            assert not at.exception
+
+        assert calls == ["Build a CLI parser in Python"]
+
+        at.button(key="nav_prompt_button").click().run()
+        editors = [ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]
+        assert len(editors) == 1
+        assert "Improved: Build a CLI parser in Python" in editors[0].value
+
+        # 3. Return to chat and send real tasks / short commands -> must reach the model
+        at.button(key="nav_prompt_button").click().run()
+        for msg in ("thanks, now add tests", "fix it"):
+            composer_queue.append(ComposerResult(text=msg, submitted=True))
+            at.run()
+            assert not at.exception
+
+        assert calls == [
+            "Build a CLI parser in Python",
+            "thanks, now add tests",
+            "fix it",
+        ]
+
+
+def test_compositional_social_small_talk_and_reply_types(logged_in_session) -> None:
+    """Compositional EN/TR social phrases (greetings, thanks, goodbyes, well-wishes, praise, acks) bypass the model with type- and language-specific replies; mixed tasks still reach the model."""
+    from app.main import _detect_pure_greeting
+
+    # Small talk -> (expected_lang, expected_reply_substring)
+    small_talk_cases = [
+        ("thank you have a good day", "en", "Goodbye!"),
+        ("thanks a lot, you're great", "en", "You're welcome!"),
+        ("ok cool thanks bye", "en", "Goodbye!"),
+        ("good job", "en", "Glad that helped!"),
+        ("nice, that helps", "en", "Glad that helped!"),
+        ("tthanks man", "en", "You're welcome!"),
+        ("teşekkürler iyi günler", "tr", "Rica ederim!"),
+        ("eline sağlık", "tr", "Rica ederim!"),
+    ]
+    for msg, expected_lang, expected_snippet in small_talk_cases:
+        res = _detect_pure_greeting(msg)
+        assert res is not None, f"Expected small-talk match for {msg!r}"
+        assert res[0] == expected_lang, f"Expected lang {expected_lang!r} for {msg!r}, got {res[0]!r}"
+        assert expected_snippet in res[1], f"Expected {expected_snippet!r} in reply for {msg!r}, got {res[1]!r}"
+
+    # Must still reach the model
+    real_task_cases = [
+        "thanks, now add tests",
+        "good job, but make it shorter",
+        "hi, fix my login bug",
+        "fix it",
+        "teşekkürler, şimdi Türkçe yaz",
+    ]
+    for msg in real_task_cases:
+        assert _detect_pure_greeting(msg) is None, f"Must NOT catch real task {msg!r}"
+
+    calls: list[str] = []
+    composer_queue: list[ComposerResult] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        return composer_queue.pop(0) if composer_queue else ComposerResult(submitted=False)
+
+    def fake_run_improver(request: str, lang: str = "en", **_kwargs: object) -> ImproverResponse:
+        calls.append(request)
+        return ImproverResponse(
+            stream=iter([f"Improved: {request}"]),
+            sources=[],
+            warnings=[],
+            model_id="piai-v2",
+            lang=lang,
+        )
+
+    with (
+        patch("app.backend.run_improver", side_effect=fake_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
+    ):
+        at = logged_in_session.open_app()
+        assert not at.exception
+
+        # 1. Generate an initial prompt
+        composer_queue.append(ComposerResult(text="Create a FastAPI healthcheck", submitted=True))
+        at.run()
+        assert not at.exception
+        assert calls == ["Create a FastAPI healthcheck"]
+
+        # 2. Send all compositional small-talk examples -> zero model calls, Generated Prompt unchanged
+        for msg, _lang, _snippet in small_talk_cases:
+            composer_queue.append(ComposerResult(text=msg, submitted=True))
+            at.run()
+            assert not at.exception
+
+        assert calls == ["Create a FastAPI healthcheck"]
+
+        at.button(key="nav_prompt_button").click().run()
+        editors = [ta for ta in at.text_area if ta.key and ta.key.startswith("generated_prompt_editor_")]
+        assert len(editors) == 1
+        assert "Improved: Create a FastAPI healthcheck" in editors[0].value
+
+        # 3. Return to chat and send all real-task examples -> all must reach the model
+        at.button(key="nav_prompt_button").click().run()
+        for msg in real_task_cases:
+            composer_queue.append(ComposerResult(text=msg, submitted=True))
+            at.run()
+            assert not at.exception
+
+        assert calls == ["Create a FastAPI healthcheck"] + real_task_cases
+
+
+def test_chat_copy_button_renders_for_agent_responses_only(logged_in_session) -> None:
+    """Each non-greeting, non-error assistant response in chat renders a Copy prompt button with the full response text."""
+    composer_queue: list[ComposerResult] = []
+    copied_htmls: list[str] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        return composer_queue.pop(0) if composer_queue else ComposerResult(submitted=False)
+
+    def fake_run_improver(request: str, lang: str = "en", **_kwargs: object) -> ImproverResponse:
+        return ImproverResponse(
+            stream=iter(["## Role\nSQL Engineer\n\n## Task\nWrite a query"]),
+            sources=[],
+            warnings=[],
+            model_id="piai-v2",
+            lang=lang,
+        )
+
+    real_html = __import__("streamlit.components.v1", fromlist=["html"]).html
+
+    def spy_html(html_str: str, *args: object, **kwargs: object) -> object:
+        if "pi-copy-btn-" in str(html_str):
+            copied_htmls.append(str(html_str))
+        return real_html(html_str, *args, **kwargs)
+
+    with (
+        patch("app.backend.run_improver", side_effect=fake_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
+        patch("streamlit.components.v1.html", side_effect=spy_html),
+    ):
+        at = logged_in_session.open_app()
+        assert not at.exception
+
+        # 1. Greeting -> no copy button
+        composer_queue.append(ComposerResult(text="hi", submitted=True))
+        at.run()
+        assert not at.exception
+        assert copied_htmls == []
+
+        # 2. Real prompt -> renders Copy prompt button with full agent response
+        composer_queue.append(ComposerResult(text="write a sql query", submitted=True))
+        at.run()
+        assert not at.exception
+
+    assert len(copied_htmls) == 1
+    assert "Copy prompt" in copied_htmls[0]
+    assert "## Role\\nSQL Engineer\\n\\n## Task\\nWrite a query" in copied_htmls[0]
+
+
+
 
 
