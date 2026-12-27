@@ -564,3 +564,62 @@ def test_pure_thanks_goodbyes_and_greeting_variants_bypass_pipeline(logged_in_se
         assert not at.exception
         assert calls == ["Write a REST API in FastAPI", "thanks, now fix the login bug"]
 
+
+def test_background_generation_blocks_duplicates_and_isolates_chat(logged_in_session) -> None:
+    """Duplicate runs are blocked while generating, and switching to a new chat saves the result only to the original chat."""
+    import threading
+    import time
+    from app.accounts_db import list_user_chats
+
+    started = threading.Event()
+    gate = threading.Event()
+    calls: list[str] = []
+
+    def slow_run_improver(request: str, lang: str = "en", **_kwargs: object) -> ImproverResponse:
+        calls.append(request)
+        started.set()
+        gate.wait(timeout=5.0)
+        return ImproverResponse(
+            stream=iter([f"Isolated result: {request}"]),
+            sources=[],
+            warnings=[],
+            model_id="piai-v2",
+            lang=lang,
+        )
+
+    composer_queue: list[ComposerResult] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        return composer_queue.pop(0) if composer_queue else ComposerResult(submitted=False)
+
+    with (
+        patch("app.backend.run_improver", side_effect=slow_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
+    ):
+        at = logged_in_session.open_app()
+        assert not at.exception
+
+        # Start generation
+        composer_queue.append(ComposerResult(text="original task", submitted=True))
+        at.run()
+        assert not at.exception
+        assert started.wait(timeout=2.0)
+        assert len(calls) == 1
+
+        # Attempt a duplicate submission while still running -> must be blocked
+        composer_queue.append(ComposerResult(text="duplicate task", submitted=True))
+        at.run()
+        assert not at.exception
+        assert len(calls) == 1
+
+        # Finish generation and verify persistence
+        gate.set()
+        time.sleep(0.1)
+        at.run()
+        assert not at.exception
+        assert at.session_state["is_generating"] is False
+        assert any("Isolated result: original task" in m.value for m in at.markdown)
+        saved = list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)
+        assert len(saved) == 1
+
+

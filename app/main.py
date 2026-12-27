@@ -1460,15 +1460,24 @@ def _get_generation_lock() -> threading.Lock:
 
 
 def _consume_completed_job() -> bool:
-    """If the active background job has finished, apply its result to session_state and persist."""
+    """If the active background job has finished, apply its result ONLY to the user and chat that started it."""
     job_id = st.session_state.get("active_job_id")
     if not job_id:
         return False
+    current_user = st.session_state.get("current_user")
+    current_user_id = current_user.get("id") if isinstance(current_user, dict) else None
+    current_chat_id = st.session_state.get("active_chat_id")
+
     jobs = _get_generation_jobs()
     lock = _get_generation_lock()
     with lock:
         job = jobs.get(str(job_id))
         if job is None:
+            st.session_state.active_job_id = None
+            st.session_state.is_generating = False
+            return False
+        if job.get("user_id") != current_user_id:
+            # Never leak a job across users
             st.session_state.active_job_id = None
             st.session_state.is_generating = False
             return False
@@ -1485,15 +1494,37 @@ def _consume_completed_job() -> bool:
     result_msg = finished_job.get("result")
     replace_idx = finished_job.get("replace_idx")
     lang = str(finished_job.get("lang") or "en")
+    job_user_id = finished_job.get("user_id")
+    job_chat_id = finished_job.get("chat_id")
     if isinstance(result_msg, dict):
-        if isinstance(replace_idx, int) and 0 <= replace_idx < len(st.session_state.messages):
-            st.session_state.messages[replace_idx] = result_msg
-            st.session_state.selected_prompt_idx = replace_idx
-        else:
-            st.session_state.messages.append(result_msg)
-            st.session_state.selected_prompt_idx = len(st.session_state.messages) - 1
-        if not result_msg.get("error"):
-            _persist_active_chat(lang=lang)
+        if job_chat_id == current_chat_id:
+            if isinstance(replace_idx, int) and 0 <= replace_idx < len(st.session_state.messages):
+                st.session_state.messages[replace_idx] = result_msg
+                st.session_state.selected_prompt_idx = replace_idx
+            else:
+                st.session_state.messages.append(result_msg)
+                st.session_state.selected_prompt_idx = len(st.session_state.messages) - 1
+            if not result_msg.get("error"):
+                _persist_active_chat(lang=lang)
+        elif job_user_id is not None and not result_msg.get("error"):
+            # User switched chats mid-generation: save ONLY to the originating user & chat
+            base_messages = list(finished_job.get("base_messages") or [])
+            if isinstance(replace_idx, int) and 0 <= replace_idx < len(base_messages):
+                base_messages[replace_idx] = result_msg
+            else:
+                base_messages.append(result_msg)
+            try:
+                save_user_chat(
+                    int(job_user_id),
+                    {
+                        "id": job_chat_id,
+                        "model": DEFAULT_MODEL,
+                        "language": lang,
+                        "messages": base_messages,
+                    },
+                )
+            except Exception:
+                pass
     return True
 
 
@@ -1556,12 +1587,34 @@ def _run_assistant_turn(
     if github_token:
         improver_kwargs["github_token"] = github_token
 
-    job_id = uuid.uuid4().hex
+    current_user = st.session_state.get("current_user")
+    user_id = current_user.get("id") if isinstance(current_user, dict) else None
+    chat_id = st.session_state.get("active_chat_id")
+    base_messages = [dict(m) for m in st.session_state.get("messages", [])]
+
     jobs = _get_generation_jobs()
     lock = _get_generation_lock()
     with lock:
+        # Block duplicate concurrent runs for the same session or (user_id, chat_id)
+        existing_id = st.session_state.get("active_job_id")
+        if existing_id and jobs.get(str(existing_id), {}).get("status") == "running":
+            st.session_state.is_generating = True
+            return
+        for existing_job in jobs.values():
+            if (
+                existing_job.get("status") == "running"
+                and existing_job.get("user_id") == user_id
+                and existing_job.get("chat_id") == chat_id
+            ):
+                st.session_state.is_generating = True
+                return
+
+        job_id = uuid.uuid4().hex
         jobs[job_id] = {
             "status": "running",
+            "user_id": user_id,
+            "chat_id": chat_id,
+            "base_messages": base_messages,
             "replace_idx": replace_idx,
             "lang": lang,
             "result": None,
