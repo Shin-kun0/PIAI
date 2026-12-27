@@ -788,7 +788,8 @@ def _render_copy_button(text: str, *, key_suffix: str) -> None:
     payload = json.dumps(text).replace("</", "<\\/")
     btn_id = f"pi-copy-btn-{key_suffix}"
     html = f"""
-    <div style="display:flex;align-items:center;margin:2px 0 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <style>html,body{{margin:0;padding:0;overflow:hidden;background:transparent;}}</style>
+    <div style="display:flex;align-items:center;margin:0;padding:2px 0 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
       <button id="{btn_id}" type="button"
         style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;
                border:1px solid rgba(148,163,184,0.35);background:transparent;color:rgba(148,163,184,0.95);
@@ -1647,6 +1648,16 @@ _SMALL_TALK_REPLIES: dict[tuple[str, str], str] = {
     ("tr", "praise"): "Yardımcı olmasına sevindim! Başka bir istemi geliştirmek isterseniz buradayım.",
 }
 
+
+def _is_non_prompt_assistant_message(message: dict[str, object]) -> bool:
+    """Return True if an assistant message is a greeting/small-talk/intro reply rather than a generated prompt."""
+    if message.get("is_greeting"):
+        return True
+    content = str(message.get("content") or "").strip()
+    if not content:
+        return True
+    return content in _SMALL_TALK_REPLIES.values() or content in (_EN_INTRO_REPLY, _TR_INTRO_REPLY)
+
 # Flattened phrase index sorted longest-first for greedy compositional matching.
 _SORTED_SOCIAL_PHRASES: tuple[tuple[tuple[str, ...], str, str], ...] = tuple(
     sorted(
@@ -2202,8 +2213,7 @@ def main() -> None:
         if (
             m.get("role") == "assistant"
             and not m.get("error")
-            and not m.get("is_greeting")
-            and str(m.get("content") or "").strip()
+            and not _is_non_prompt_assistant_message(m)
         )
     ]
     last_assistant_idx = max(valid_assistant_indices, default=-1)
@@ -2242,7 +2252,7 @@ def main() -> None:
                     else:
                         assistant_content = str(message.get("content") or "")
                         st.markdown(assistant_content)
-                        if assistant_content and not message.get("is_greeting"):
+                        if assistant_content and not _is_non_prompt_assistant_message(message):
                             _render_copy_button(assistant_content, key_suffix=str(idx))
         return False
 
