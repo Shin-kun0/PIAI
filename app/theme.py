@@ -1443,12 +1443,14 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stChatMessage"] {{
             padding: 1rem 1.2rem;
             border-radius: var(--radius-card);
-            margin-bottom: 1.25rem !important;
+            margin-bottom: 1.35rem !important;
             border: 1px solid var(--border);
             background-color: var(--sidebar);
             line-height: 1.6;
+            gap: 0.75rem;
         }}
         [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {{
+            flex-direction: row-reverse !important;
             margin-left: auto !important;
             margin-right: 0 !important;
             max-width: 78% !important;
@@ -1471,10 +1473,27 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stChatMessage"] h1,
         [data-testid="stChatMessage"] h2,
         [data-testid="stChatMessage"] h3,
+        [data-testid="stChatMessage"] h4,
         [data-testid="stChatMessage"] strong,
         [data-testid="stChatMessage"] em {{
             color: var(--text) !important;
             line-height: 1.65;
+        }}
+        [data-testid="stChatMessage"] h1 {{
+            font-size: 1.15rem !important;
+            font-weight: 600 !important;
+            margin: 0.65rem 0 0.35rem !important;
+        }}
+        [data-testid="stChatMessage"] h2 {{
+            font-size: 1.02rem !important;
+            font-weight: 600 !important;
+            margin: 0.6rem 0 0.3rem !important;
+        }}
+        [data-testid="stChatMessage"] h3,
+        [data-testid="stChatMessage"] h4 {{
+            font-size: 0.94rem !important;
+            font-weight: 600 !important;
+            margin: 0.5rem 0 0.25rem !important;
         }}
 
         /* Code blocks & copy button */
