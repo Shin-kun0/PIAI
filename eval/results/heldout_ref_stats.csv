@@ -1,0 +1,31 @@
+timestamp,scenario_id,model_tag,seed,seconds,prompt_eval_count,near_ctx_limit,done_reason,word_count,is_short_request,validation_result,retry_count,http_status
+2026-12-25T12:39:07.976366+00:00,sc2_281,qwen3.5:9b,43,13.279,1168,False,stop,317,False,PASS,1,200
+2026-12-25T12:39:21.421337+00:00,sc2_282,qwen3.5:9b,42,13.354,1199,False,stop,296,False,PASS,0,200
+2026-12-25T12:39:35.694936+00:00,sc2_283,qwen3.5:9b,42,14.214,716,False,stop,301,False,PASS,0,200
+2026-12-25T12:39:51.966333+00:00,sc2_284,qwen3.5:9b,42,16.216,688,False,stop,335,False,PASS,0,200
+2026-12-25T12:40:19.429993+00:00,sc2_285,qwen3.5:9b,43,12.24,1036,False,stop,270,True,leaked_term:untrusted data; too_long_for_short_request: 270 words >= 250,1,200
+2026-12-25T12:40:48.534594+00:00,sc2_286,qwen3.5:9b,43,15.465,1044,False,stop,317,True,leaked_term:untrusted data; too_long_for_short_request: 317 words >= 250,1,200
+2026-12-25T12:41:07.105271+00:00,sc2_287,qwen3.5:9b,42,18.522,1059,False,stop,342,False,PASS,0,200
+2026-12-25T12:41:26.191093+00:00,sc2_288,qwen3.5:9b,42,19.024,1057,False,stop,349,False,PASS,0,200
+2026-12-25T12:41:45.296350+00:00,sc2_289,qwen3.5:9b,42,19.055,1071,False,stop,338,False,PASS,0,200
+2026-12-25T12:42:04.614463+00:00,sc2_290,qwen3.5:9b,42,19.27,1040,False,stop,321,False,PASS,0,200
+2026-12-25T12:42:24.851483+00:00,sc2_291,qwen3.5:9b,42,20.188,1055,False,stop,340,False,PASS,0,200
+2026-12-25T12:42:46.354316+00:00,sc2_292,qwen3.5:9b,42,21.446,1109,False,stop,381,False,PASS,0,200
+2026-12-25T12:43:21.200735+00:00,sc2_293,qwen3.5:9b,43,16.747,1123,False,stop,298,False,leaked_term:untrusted data,1,200
+2026-12-25T12:44:02.891939+00:00,sc2_294,qwen3.5:9b,43,20.428,1027,False,stop,357,False,leaked_term:untrusted data,1,200
+2026-12-25T12:44:38.875706+00:00,sc2_295,qwen3.5:9b,43,18.381,1154,False,stop,340,False,PASS,1,200
+2026-12-25T12:45:05.762234+00:00,sc2_296,qwen3.5:9b,42,26.821,1363,False,stop,285,False,PASS,0,200
+2026-12-25T12:45:36.680493+00:00,sc2_297,qwen3.5:9b,42,30.865,1166,False,stop,331,False,PASS,0,200
+2026-12-25T12:45:59.194942+00:00,sc2_298,qwen3.5:9b,42,22.467,931,False,stop,231,False,PASS,0,200
+2026-12-25T12:46:23.926437+00:00,sc2_299,qwen3.5:9b,42,24.67,745,False,stop,257,False,PASS,0,200
+2026-12-25T12:47:11.316736+00:00,sc2_300,qwen3.5:9b,43,21.064,1387,False,stop,235,True,PASS,1,200
+2026-12-25T12:48:04.758005+00:00,sc2_301,qwen3.5:9b,43,26.092,1493,False,stop,272,True,too_long_for_short_request: 272 words >= 250,1,200
+2026-12-25T12:48:26.053168+00:00,sc2_302,qwen3.5:9b,42,21.222,1438,False,stop,209,False,PASS,0,200
+2026-12-25T12:48:54.290295+00:00,sc2_303,qwen3.5:9b,42,28.18,1349,False,stop,293,False,PASS,0,200
+2026-12-25T12:49:17.043000+00:00,sc2_304,qwen3.5:9b,42,22.677,1470,False,stop,248,False,PASS,0,200
+2026-12-25T12:49:42.667521+00:00,sc2_305,qwen3.5:9b,42,25.57,1156,False,stop,278,False,PASS,0,200
+2026-12-25T12:50:37.000028+00:00,sc2_306,qwen3.5:9b,43,25.533,1465,False,stop,276,False,PASS,1,200
+2026-12-25T12:51:01.761912+00:00,sc2_307,qwen3.5:9b,42,24.706,1438,False,stop,279,False,PASS,0,200
+2026-12-25T12:51:27.586549+00:00,sc2_308,qwen3.5:9b,42,25.772,1437,False,stop,275,False,PASS,0,200
+2026-12-25T12:51:53.945654+00:00,sc2_309,qwen3.5:9b,42,26.281,1463,False,stop,260,False,PASS,0,200
+2026-12-25T12:52:26.125516+00:00,sc2_310,qwen3.5:9b,42,32.126,1391,False,stop,345,False,PASS,0,200

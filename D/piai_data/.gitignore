@@ -1,0 +1,6 @@
+data/patterns.db
+data/patterns.db-*
+*.db.tmp
+__pycache__/
+*.pyc
+.pytest_cache/

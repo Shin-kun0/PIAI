@@ -1,5 +1,5 @@
-"""Retrieval package: embeddings, hybrid search, and reranking."""
+"""Retrieval package exports."""
 
-from src.retrieval.retriever import retrieve
+from src.retrieval.retrieve import retrieve
 
 __all__ = ["retrieve"]

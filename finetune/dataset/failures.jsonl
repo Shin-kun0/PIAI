@@ -1,0 +1,19 @@
+{"scenario_id": "sc_001", "split": "train", "lang": "en", "task_type": "bugfix", "reasons": ["http_error_503"]}
+{"scenario_id": "sc_002", "split": "train", "lang": "en", "task_type": "refactor", "reasons": ["http_error_503"]}
+{"scenario_id": "sc_001", "split": "train", "lang": "en", "task_type": "bugfix", "reasons": ["http_error_503"]}
+{"scenario_id": "sc_002", "split": "train", "lang": "en", "task_type": "refactor", "reasons": ["http_error_429"]}
+{"scenario_id": "sc_009", "split": "train", "lang": "tr", "task_type": "docs", "reasons": ["http_error_429"]}
+{"scenario_id": "sc_010", "split": "train", "lang": "tr", "task_type": "feature", "reasons": ["http_error_429"]}
+{"scenario_id": "sc_001", "split": "train", "lang": "en", "task_type": "bugfix", "reasons": ["http_error_429"]}
+{"scenario_id": "sc_002", "split": "train", "lang": "en", "task_type": "refactor", "reasons": ["http_error_429"]}
+{"scenario_id": "sc_009", "split": "train", "lang": "tr", "task_type": "docs", "reasons": ["http_error_429"]}
+{"scenario_id": "sc_010", "split": "train", "lang": "tr", "task_type": "feature", "reasons": ["http_error_429"]}
+{"scenario_id": "sc_001", "split": "train", "lang": "en", "task_type": "bugfix", "reasons": ["http_error_503"]}
+{"scenario_id": "sc_001", "split": "train", "lang": "en", "task_type": "bugfix", "reasons": ["http_error_503"]}
+{"scenario_id": "sc_002", "split": "train", "lang": "en", "task_type": "refactor", "reasons": ["http_error_503"]}
+{"scenario_id": "sc_009", "split": "train", "lang": "tr", "task_type": "docs", "reasons": ["headers_mismatch: expected ['## Role', '## Context', '## Task', '## Constraints', '## Output format', '## Acceptance criteria', '## Assumptions / Open questions'], got ['## Context', '## Task', '## Constraints', '## Output format', '## Acceptance criteria', '## Assumptions / Open questions']"]}
+{"scenario_id": "sc_010", "split": "train", "lang": "tr", "task_type": "feature", "reasons": ["network_error_TimeoutError"]}
+{"scenario_id": "sc_001", "split": "train", "lang": "en", "task_type": "bugfix", "reasons": ["http_error_503"]}
+{"scenario_id": "sc_002", "split": "train", "lang": "en", "task_type": "refactor", "reasons": ["http_error_503"]}
+{"scenario_id": "sc_009", "split": "train", "lang": "tr", "task_type": "docs", "reasons": ["http_error_503"]}
+{"scenario_id": "sc_010", "split": "train", "lang": "tr", "task_type": "feature", "reasons": ["http_error_503"]}

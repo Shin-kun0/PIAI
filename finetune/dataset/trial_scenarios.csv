@@ -1,0 +1,11 @@
+scenario_id,split,lang,task_type,stack_domain,request_style,evidence_mode,seed_request,author
+sc_001,train,en,bugfix,python-fastapi,terse,full,"my fastapi login endpoint keeps returning 500 when the password field is empty, fix it and add a test",trial
+sc_002,train,en,refactor,python-sqlite,casual,full,"clean up our sqlite helper so it closes connections properly and doesn't leak locks on errors",trial
+sc_003,train,en,feature,typescript-react,detailed,full,"add a debounced search box to the users table that keeps the current sort order and handles empty results",trial
+sc_004,train,en,testing,python-pytest,terse,thin,"write unit tests for the csv importer",trial
+sc_005,train,en,security,python-backend,casual,injection,"make sure our webhook receiver verifies signatures and logs failed attempts safely",trial
+sc_006,train,tr,feature,python-fastapi,casual,full,"kullanici profil guncelleme endpointi ekle, email degisince dogrulama gondersin ama cok uzatma",trial
+sc_007,train,tr,bugfix,typescript-nextjs,terse,full,"dashboard sayfasi ilk acilista iki kez fetch atiyor, duzelt",trial
+sc_008,train,tr,refactor,python-data,detailed,full,"pandas ile rapor ureten fonksiyon cok yavas ve okunmuyor, parcalara bol ve tipleri ekle",trial
+sc_009,train,tr,docs,node-express,terse,thin,"api hatalari icin dokuman hazirla",trial
+sc_010,train,tr,feature,python-github-api,casual,repo,"github repo icindeki open pr sayisini ve son commit tarihini cekip ozetleyen kucuk bir helper yaz",trial

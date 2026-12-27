@@ -1,0 +1,5 @@
+{"scenario_id": "sc2_285", "split": "heldout", "lang": "en", "task_type": "api_integration", "model_tag": "qwen3.5:9b", "seed": 42, "done_reason": "stop", "word_count": 270, "reasons": ["leaked_term:untrusted data", "too_long_for_short_request: 270 words >= 250"]}
+{"scenario_id": "sc2_286", "split": "heldout", "lang": "en", "task_type": "sql_db", "model_tag": "qwen3.5:9b", "seed": 42, "done_reason": "stop", "word_count": 317, "reasons": ["leaked_term:untrusted data", "too_long_for_short_request: 317 words >= 250"]}
+{"scenario_id": "sc2_293", "split": "heldout", "lang": "en", "task_type": "code_review", "model_tag": "qwen3.5:9b", "seed": 42, "done_reason": "stop", "word_count": 298, "reasons": ["leaked_term:untrusted data"]}
+{"scenario_id": "sc2_294", "split": "heldout", "lang": "en", "task_type": "feature", "model_tag": "qwen3.5:9b", "seed": 42, "done_reason": "stop", "word_count": 357, "reasons": ["leaked_term:untrusted data"]}
+{"scenario_id": "sc2_301", "split": "heldout", "lang": "tr", "task_type": "bugfix", "model_tag": "qwen3.5:9b", "seed": 42, "done_reason": "stop", "word_count": 272, "reasons": ["too_long_for_short_request: 272 words >= 250"]}
