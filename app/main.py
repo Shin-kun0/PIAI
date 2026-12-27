@@ -1231,7 +1231,83 @@ _TR_GREETINGS = {
     "naber",
     "ne haber",
 }
+_EN_THANKS = {
+    "thanks",
+    "thank you",
+    "thank you so much",
+    "thank you very much",
+    "thanks a lot",
+    "thanks so much",
+    "many thanks",
+    "thx",
+    "ty",
+    "ok thanks",
+    "okay thanks",
+    "ok thank you",
+    "okay thank you",
+    "great thanks",
+    "awesome thanks",
+    "cheers",
+    "appreciated",
+    "much appreciated",
+}
+_TR_THANKS = {
+    "teşekkürler",
+    "tesekkurler",
+    "teşekkür ederim",
+    "tesekkur ederim",
+    "çok teşekkürler",
+    "cok tesekkurler",
+    "çok teşekkür ederim",
+    "cok tesekkur ederim",
+    "sağ ol",
+    "sag ol",
+    "sağol",
+    "sagol",
+    "sağ olun",
+    "sag olun",
+    "sağolun",
+    "sagolun",
+    "eyvallah",
+    "tamam teşekkürler",
+    "tamam tesekkurler",
+    "tamam sağ ol",
+    "tamam sag ol",
+    "tamam sağol",
+    "tamam sagol",
+}
+_EN_GOODBYES = {
+    "bye",
+    "bye bye",
+    "byebye",
+    "goodbye",
+    "good bye",
+    "see you",
+    "see ya",
+    "see you later",
+    "take care",
+    "good night",
+    "goodnight",
+    "cya",
+}
+_TR_GOODBYES = {
+    "görüşürüz",
+    "gorusuruz",
+    "hoşça kal",
+    "hosca kal",
+    "hoşçakal",
+    "hoscakal",
+    "güle güle",
+    "gule gule",
+    "iyi geceler",
+    "kendine iyi bak",
+    "bay bay",
+    "baybay",
+    "bb",
+}
 _GREETING_STRIP_RE = re.compile(r"[^a-zA-ZçğıöşüÇĞİÖŞÜ\s]", re.UNICODE)
+_ELONGATED_EN_GREETING_RE = re.compile(r"^(?:hi+|hey+|hello+|yo+|hii+ there|heyy+ there|helloo+ there)$")
+_ELONGATED_TR_GREETING_RE = re.compile(r"^(?:selam+|merhaba+|naber+)$")
 
 _EN_IDENTITY_HELP = {
     "who are you",
@@ -1307,19 +1383,41 @@ def _detect_pure_greeting(
     uploads: Sequence[object] | None = None,
     repo_url: str | None = None,
 ) -> tuple[str, str] | None:
-    """Return (lang, reply) for pure EN/TR greetings with no uploads or repo URL, else None."""
+    """Return (lang, reply) for pure EN/TR greetings, thanks, or goodbyes with no uploads/repo, else None."""
     if uploads or (repo_url or "").strip():
         return None
     normalized = _normalize_instant_query(prompt)
-    if normalized in _EN_GREETINGS:
+    if not normalized:
+        return None
+    if normalized in _EN_GREETINGS or _ELONGATED_EN_GREETING_RE.match(normalized):
         return (
             "en",
             "Hi! What request, document, or repository would you like PIAI to turn into a structured prompt?",
         )
-    if normalized in _TR_GREETINGS:
+    if normalized in _TR_GREETINGS or _ELONGATED_TR_GREETING_RE.match(normalized):
         return (
             "tr",
             "Merhaba! PIAI'nin yapılandırılmış bir isteme dönüştürmesini istediğiniz görev, belge veya depo nedir?",
+        )
+    if normalized in _EN_THANKS:
+        return (
+            "en",
+            "You're welcome! Let me know if you'd like to improve another prompt.",
+        )
+    if normalized in _TR_THANKS:
+        return (
+            "tr",
+            "Rica ederim! Başka bir istemi geliştirmek isterseniz buradayım.",
+        )
+    if normalized in _EN_GOODBYES:
+        return (
+            "en",
+            "Goodbye! Come back anytime you need help crafting a prompt.",
+        )
+    if normalized in _TR_GOODBYES:
+        return (
+            "tr",
+            "Görüşürüz! Başka bir istem hazırlamak istediğinizde tekrar beklerim.",
         )
     return None
 

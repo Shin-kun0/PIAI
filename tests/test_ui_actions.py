@@ -481,3 +481,86 @@ def test_background_generation_survives_navigation_and_persists(logged_in_sessio
         assert any("Background improved: async task" in m.value for m in at.markdown)
         saved = list_user_chats(logged_in_session.user_id, db_path=logged_in_session.db_path)
         assert len(saved) == 1
+
+
+def test_pure_thanks_goodbyes_and_greeting_variants_bypass_pipeline(logged_in_session) -> None:
+    """Pure EN/TR thanks, goodbyes, and greeting variants reply instantly without overwriting the Generated Prompt; mixed tasks go to the model."""
+    from app.main import _detect_pure_greeting
+
+    # Greeting variants
+    assert _detect_pure_greeting("hii")[0] == "en"
+    assert _detect_pure_greeting("hello there")[0] == "en"
+    assert _detect_pure_greeting("selam")[0] == "tr"
+
+    # Pure thanks (EN & TR)
+    for msg in ("thanks", "thank you!", "thanks a lot", "ok thanks"):
+        res = _detect_pure_greeting(msg)
+        assert res is not None and res[0] == "en", f"Expected EN thanks match for {msg!r}"
+    for msg in ("teşekkürler", "sağ ol", "Teşekkür ederim!"):
+        res = _detect_pure_greeting(msg)
+        assert res is not None and res[0] == "tr", f"Expected TR thanks match for {msg!r}"
+
+    # Pure goodbyes (EN & TR)
+    assert _detect_pure_greeting("bye")[0] == "en"
+    assert _detect_pure_greeting("Goodbye!")[0] == "en"
+    assert _detect_pure_greeting("görüşürüz")[0] == "tr"
+
+    # Mixed messages with a real task must NOT bypass the pipeline
+    assert _detect_pure_greeting("thanks, now fix the login bug") is None
+    assert _detect_pure_greeting("teşekkürler, şimdi giriş hatasını düzelt") is None
+    assert _detect_pure_greeting("bye, also write a Dockerfile") is None
+    assert _detect_pure_greeting("thanks", uploads=["doc.pdf"]) is None
+    assert _detect_pure_greeting("bye", repo_url="https://github.com/o/r") is None
+
+    calls: list[str] = []
+    composer_queue: list[ComposerResult] = []
+
+    def fake_composer(**kwargs: object) -> ComposerResult:
+        return composer_queue.pop(0) if composer_queue else ComposerResult(submitted=False)
+
+    def fake_run_improver(request: str, lang: str = "en", **_kwargs: object) -> ImproverResponse:
+        calls.append(request)
+        return ImproverResponse(
+            stream=iter([f"Improved: {request}"]),
+            sources=[],
+            warnings=[],
+            model_id="piai-v2",
+            lang=lang,
+        )
+
+    with (
+        patch("app.backend.run_improver", side_effect=fake_run_improver),
+        patch("app.chat_composer.render_chat_composer", side_effect=fake_composer),
+    ):
+        at = logged_in_session.open_app()
+        assert not at.exception
+
+        # 1. Generate a real prompt first
+        composer_queue.append(ComposerResult(text="Write a REST API in FastAPI", submitted=True))
+        at.run()
+        assert not at.exception
+        assert calls == ["Write a REST API in FastAPI"]
+
+        # 2. Send pure thanks & goodbyes -> no model call, short fixed reply, Generated Prompt stays unchanged
+        for msg in ("thanks", "thank you!", "thanks a lot", "ok thanks", "teşekkürler", "görüşürüz"):
+            composer_queue.append(ComposerResult(text=msg, submitted=True))
+            at.run()
+            assert not at.exception
+
+        assert calls == ["Write a REST API in FastAPI"]
+        assert any("You're welcome!" in m.value for m in at.markdown)
+        assert any("Rica ederim!" in m.value for m in at.markdown)
+        assert any("Görüşürüz!" in m.value for m in at.markdown)
+
+        # Verify Generated Prompt panel is still the original prompt
+        at.button(key="nav_prompt_button").click().run()
+        assert len(at.code) == 1
+        assert "Improved: Write a REST API in FastAPI" in at.code[0].value
+
+        # 3. Return to chat and send mixed thanks + task -> must call model
+        at.button(key="nav_prompt_button").click().run()
+        composer_queue.append(ComposerResult(text="thanks, now fix the login bug", submitted=True))
+        at.run()
+        assert not at.exception
+        assert calls == ["Write a REST API in FastAPI", "thanks, now fix the login bug"]
+
