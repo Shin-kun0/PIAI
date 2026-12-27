@@ -197,14 +197,17 @@ _COMPOSER_CSS = """\
   width: 100%;
   padding: 0.75rem 0.85rem 0.6rem 0.9rem;
   border-radius: 18px;
-  border: 1px solid var(--st-border-color, rgba(160, 155, 195, 0.28));
-  background: var(--st-secondary-background-color, #232234);
-  color: var(--st-text-color, #F1EFF8);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  border: 1px solid var(--border, var(--st-border-color, rgba(160, 155, 195, 0.28)));
+  background: var(--surface, var(--st-secondary-background-color, #232234));
+  color: var(--text, var(--st-text-color, #F1EFF8));
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.pi-composer-box:hover {
+  border-color: var(--border-strong, var(--accent, #B9A7F7));
 }
 .pi-composer-box:focus-within {
-  border-color: var(--st-primary-color, #B9A7F7);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--st-primary-color, #B9A7F7) 45%, transparent);
+  border-color: var(--accent, var(--st-primary-color, #B9A7F7));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent, var(--st-primary-color, #B9A7F7)) 45%, transparent);
 }
 .pi-files-row {
   display: flex;
@@ -220,9 +223,9 @@ _COMPOSER_CSS = """\
   gap: 0.35rem;
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
-  border: 1px solid var(--st-border-color, rgba(160, 155, 195, 0.35));
-  background: var(--st-background-color, rgba(0, 0, 0, 0.14));
-  color: var(--st-text-color, inherit);
+  border: 1px solid var(--border, var(--st-border-color, rgba(160, 155, 195, 0.35)));
+  background: var(--bg, var(--st-background-color, rgba(0, 0, 0, 0.14)));
+  color: var(--text, var(--st-text-color, inherit));
   font-size: 0.76rem;
 }
 .pi-file-remove {
@@ -246,7 +249,8 @@ _COMPOSER_CSS = """\
   border: none;
   outline: none;
   background: transparent;
-  color: var(--st-text-color, #F1EFF8);
+  color: var(--text, var(--st-text-color, #F1EFF8));
+  caret-color: var(--accent, var(--st-primary-color, #B9A7F7));
   font-family: inherit;
   font-size: 0.96rem;
   line-height: 1.45;
@@ -254,8 +258,8 @@ _COMPOSER_CSS = """\
   overflow-y: auto;
 }
 .pi-textarea::placeholder {
-  color: var(--st-text-color, #F1EFF8);
-  opacity: 0.52;
+  color: var(--muted, var(--st-text-color, #A9A6BF));
+  opacity: 0.82;
 }
 .pi-toolbar {
   display: flex;
@@ -279,17 +283,17 @@ _COMPOSER_CSS = """\
   border-radius: 10px;
   border: none;
   background: transparent;
-  color: var(--st-text-color, #F1EFF8);
+  color: var(--text, var(--st-text-color, #F1EFF8));
   opacity: 0.8;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
 }
 .pi-icon-btn:hover {
   opacity: 1;
-  background: color-mix(in srgb, var(--st-text-color, #F1EFF8) 10%, transparent);
+  background: var(--surface-hover, color-mix(in srgb, var(--text, #F1EFF8) 10%, transparent));
 }
 .pi-icon-btn:focus-visible {
-  outline: 2px solid var(--st-primary-color, #B9A7F7);
+  outline: 2px solid var(--accent, var(--st-primary-color, #B9A7F7));
   outline-offset: 2px;
 }
 .pi-mic-btn.is-hidden {
@@ -297,13 +301,12 @@ _COMPOSER_CSS = """\
 }
 .pi-mic-btn.is-listening {
   opacity: 1;
-  background: color-mix(in srgb, var(--st-primary-color, #B9A7F7) 22%, transparent);
-  color: var(--st-primary-color, #B9A7F7);
+  background: var(--accent-soft, color-mix(in srgb, var(--accent, #B9A7F7) 22%, transparent));
+  color: var(--accent, var(--st-primary-color, #B9A7F7));
 }
 .pi-mic-status {
   font-size: 0.75rem;
-  color: var(--st-text-color, inherit);
-  opacity: 0.72;
+  color: var(--muted, var(--st-text-color, inherit));
   margin-right: 0.1rem;
 }
 .pi-lang-btn {
@@ -314,9 +317,9 @@ _COMPOSER_CSS = """\
   min-width: 32px;
   padding: 0 0.42rem;
   border-radius: 7px;
-  border: 1px solid var(--st-border-color, rgba(160, 155, 195, 0.35));
+  border: 1px solid var(--border, var(--st-border-color, rgba(160, 155, 195, 0.35)));
   background: transparent;
-  color: var(--st-text-color, #F1EFF8);
+  color: var(--text, var(--st-text-color, #F1EFF8));
   font-family: inherit;
   font-size: 0.72rem;
   font-weight: 600;

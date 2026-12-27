@@ -64,42 +64,49 @@ _CHATS_CSS = """\
   min-width: 0;
   padding: 0.34rem 0.55rem;
   border-radius: 7px;
-  border: 1px solid var(--st-border-color, rgba(160, 155, 195, 0.28));
-  background: var(--st-background-color, #151420);
-  color: var(--st-text-color, #F1EFF8);
+  border: 1px solid var(--border, var(--st-border-color, rgba(160, 155, 195, 0.28)));
+  background: var(--surface, var(--st-secondary-background-color, #232234));
+  color: var(--text, var(--st-text-color, #F1EFF8));
   font-family: inherit;
   font-size: 0.8rem;
   outline: none;
-  transition: border-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.pi-chats-search:hover {
+  border-color: var(--border-strong, var(--accent, #B9A7F7));
 }
 .pi-chats-search:focus {
-  border-color: var(--st-primary-color, #B9A7F7);
+  border-color: var(--accent, var(--st-primary-color, #B9A7F7));
+  box-shadow: 0 0 0 1px var(--accent, var(--st-primary-color, #B9A7F7));
 }
 .pi-chats-search::placeholder {
-  color: var(--st-text-color, #F1EFF8);
-  opacity: 0.48;
+  color: var(--muted, var(--st-text-color, #A9A6BF));
+  opacity: 0.85;
 }
 .pi-chats-sort {
   flex-shrink: 0;
   padding: 0.34rem 0.5rem;
   border-radius: 7px;
-  border: 1px solid var(--st-border-color, rgba(160, 155, 195, 0.28));
-  background: transparent;
-  color: var(--st-text-color, #F1EFF8);
+  border: 1px solid var(--border, var(--st-border-color, rgba(160, 155, 195, 0.28)));
+  background: var(--surface, transparent);
+  color: var(--text, var(--st-text-color, #F1EFF8));
   font-family: inherit;
   font-size: 0.76rem;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 .pi-chats-sort:hover {
-  background: color-mix(in srgb, var(--st-text-color, #F1EFF8) 8%, transparent);
-  border-color: var(--st-primary-color, #B9A7F7);
+  background: var(--surface-hover, color-mix(in srgb, var(--text, #F1EFF8) 8%, transparent));
+  border-color: var(--accent, var(--st-primary-color, #B9A7F7));
+}
+.pi-chats-sort:focus-visible {
+  outline: 2px solid var(--accent, var(--st-primary-color, #B9A7F7));
+  outline-offset: 1px;
 }
 .pi-chats-empty {
   font-size: 0.8rem;
-  color: var(--st-text-color, #F1EFF8);
-  opacity: 0.55;
+  color: var(--muted, var(--st-text-color, #A9A6BF));
   padding: 0.45rem 0.5rem;
 }
 .pi-chats-list {
@@ -121,20 +128,23 @@ _CHATS_CSS = """\
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--st-text-color, #F1EFF8);
-  opacity: 0.62;
+  color: var(--muted, var(--st-text-color, #A9A6BF));
   padding: 0.42rem 0.5rem 0.22rem;
   cursor: pointer;
   user-select: none;
   text-align: left;
-  transition: opacity 140ms ease, background-color 140ms ease;
+  transition: color 140ms ease, background-color 140ms ease;
 }
 .pi-section-toggle:first-child {
   padding-top: 0.15rem;
 }
 .pi-section-toggle:hover {
-  opacity: 0.92;
-  background: color-mix(in srgb, var(--st-text-color, #F1EFF8) 6%, transparent);
+  color: var(--text, var(--st-text-color, #F1EFF8));
+  background: var(--surface-hover, color-mix(in srgb, var(--text, #F1EFF8) 6%, transparent));
+}
+.pi-section-toggle:focus-visible {
+  outline: 2px solid var(--accent, var(--st-primary-color, #B9A7F7));
+  outline-offset: -2px;
 }
 .pi-section-chevron {
   display: inline-flex;
@@ -153,7 +163,7 @@ _CHATS_CSS = """\
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--st-text-color, #F1EFF8);
+  color: var(--text, var(--st-text-color, #F1EFF8));
   font-family: inherit;
   font-size: 0.87rem;
   line-height: 1.3;
@@ -162,31 +172,32 @@ _CHATS_CSS = """\
   transition: background-color 140ms ease, color 140ms ease;
 }
 .pi-chat-row:hover {
-  background: color-mix(in srgb, var(--st-text-color, #F1EFF8) 9%, transparent);
+  background: var(--surface-hover, color-mix(in srgb, var(--text, #F1EFF8) 9%, transparent));
 }
 .pi-chat-row.is-active {
-  background: color-mix(in srgb, var(--st-primary-color, #B9A7F7) 18%, transparent);
-  color: var(--st-text-color, #F1EFF8);
+  background: var(--accent-soft, color-mix(in srgb, var(--accent, #B9A7F7) 18%, transparent));
+  color: var(--text, var(--st-text-color, #F1EFF8));
   font-weight: 500;
 }
 .pi-chat-row:focus-visible {
-  outline: 2px solid var(--st-primary-color, #B9A7F7);
+  outline: 2px solid var(--accent, var(--st-primary-color, #B9A7F7));
   outline-offset: -2px;
 }
 .pi-chat-dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--st-text-color, #F1EFF8);
-  opacity: 0.4;
+  background: var(--muted, var(--st-text-color, #A9A6BF));
+  opacity: 0.65;
   flex-shrink: 0;
   transition: background-color 140ms ease, opacity 140ms ease;
 }
 .pi-chat-row:hover .pi-chat-dot {
-  opacity: 0.7;
+  background: var(--text, var(--st-text-color, #F1EFF8));
+  opacity: 0.9;
 }
 .pi-chat-row.is-active .pi-chat-dot {
-  background: var(--st-primary-color, #B9A7F7);
+  background: var(--accent, var(--st-primary-color, #B9A7F7));
   opacity: 1;
 }
 .pi-chat-title {

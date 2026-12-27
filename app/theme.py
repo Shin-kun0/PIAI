@@ -127,6 +127,11 @@ def build_palette_variables(mode: str) -> str:
             f"--warning: {palette['warning']};",
             f"--error: {palette['error']};",
             f"--popover-shadow: {shadow};",
+            f"--st-background-color: {palette['bg']};",
+            f"--st-secondary-background-color: {palette['surface']};",
+            f"--st-text-color: {palette['text']};",
+            f"--st-border-color: {palette['border']};",
+            f"--st-primary-color: {palette['accent']};",
         ]
     )
 
@@ -820,12 +825,31 @@ def apply_theme(mode: str = "system") -> str:
         [data-testid="stTextArea"] textarea::placeholder {{
             color: var(--muted) !important;
         }}
-        [data-testid="stTextInputClearButton"] {{
+        [data-testid="stTextInputClearButton"],
+        [data-testid="stTextInputRootElement"] button,
+        [data-testid="stTextInput"] button {{
             color: var(--muted) !important;
             background-color: transparent !important;
         }}
-        [data-testid="stTextInputClearButton"]:hover {{
+        [data-testid="stTextInputClearButton"] svg,
+        [data-testid="stTextInputRootElement"] button svg,
+        [data-testid="stTextInput"] button svg {{
+            color: var(--muted) !important;
+            fill: currentColor !important;
+        }}
+        [data-testid="stTextInputClearButton"]:hover,
+        [data-testid="stTextInputRootElement"] button:hover,
+        [data-testid="stTextInput"] button:hover,
+        [data-testid="stTextInputRootElement"] button:focus-visible,
+        [data-testid="stTextInput"] button:focus-visible {{
             color: var(--accent) !important;
+            background-color: var(--surface-hover) !important;
+        }}
+        [data-testid="stTextInputClearButton"]:hover svg,
+        [data-testid="stTextInputRootElement"] button:hover svg,
+        [data-testid="stTextInput"] button:hover svg {{
+            color: var(--accent) !important;
+            fill: currentColor !important;
         }}
 
         /* File uploader dropzone & uploaded file chips */
